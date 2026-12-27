@@ -1,0 +1,22 @@
+{
+  "manifestVersion": 2,
+  "id": "project-explorer",
+  "name": "Project Explorer",
+  "version": "0.1.0",
+  "description": "Organiza projetos, frentes e turnos em um painel lateral adicional.",
+  "engines": { "orca": ">=1.4.309" },
+  "execution": "trusted-worker",
+  "pluginApi": 1,
+  "main": "src/worker.ts",
+  "contributes": {
+    "panels": [{
+      "id": "project-explorer", "title": "Project Explorer", "icon": "folder",
+      "entry": "src/panel.tsx", "ui": "components"
+    }]
+  },
+  "capabilities": [
+    { "kind": "workspace:read" },
+    { "kind": "agent:read" },
+    { "kind": "workspace:write" }
+  ]
+}
