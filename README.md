@@ -42,7 +42,7 @@ The tree counts workspaces **before filtering**. Try searching for `cenario revi
 - Pending counts remain visible on collapsed branches. Combine a state with **Favoritos**. **Problemas** appears for confirmed failures reported by events. Missing data gets a warning.
 - Select a session to focus an existing terminal. For a chat without a terminal, the plugin opens the workspace and you choose the chat. It never launches or resumes sessions.
 
-## 📦 Load in Orca
+## Installation
 
 Use Orca 1.4.309 or newer. The panel language is Brazilian Portuguese. The distributable folder is [plugin/](plugin/), with its own [manifest](plugin/orca-plugin.json). Orca loads the TypeScript directly. Run these commands from an Orca PowerShell terminal with Git and the session CLI available.
 
@@ -53,11 +53,11 @@ Set-Location orca-projetct-explorer
 & $env:ORCA_CLI_COMMAND plugin dev load ./plugin --json
 ```
 
-Review the exact permissions below. If you consent, run the approval command that your Orca CLI returns for this folder and version. Replace `<plugin-key>` below with the key that Orca reports. You can also open **Project Explorer** from the right sidebar.
+Review the exact permissions below. If you consent, run the approval command that your Orca CLI returns for this folder and version. Replace `PLUGIN_KEY` below with the key that Orca reports. You can also open **Project Explorer** from the right sidebar.
 
 ```powershell
 & $env:ORCA_CLI_COMMAND plugin list --json
-& $env:ORCA_CLI_COMMAND plugin open <plugin-key> --panel project-explorer --json
+& $env:ORCA_CLI_COMMAND plugin open "PLUGIN_KEY" --panel project-explorer --json
 ```
 
 Development mode reloads edits to the approved folder automatically. Use a trusted checkout. To remove it, run `& $env:ORCA_CLI_COMMAND plugin dev unload ./plugin --json` from the repository root.
@@ -73,11 +73,15 @@ Development mode reloads edits to the approved folder automatically. Use a trust
 
 The plugin has no telemetry or external requests. It processes names, paths, session titles and status in memory. Orca persists view preferences, including IDs. Titles can contain private text. Review captures before sharing. The plugin requests neither transcripts nor terminal contents. See [Security](SECURITY.md).
 
-## ⚠️ Limits
+## Limitations
 
 Search covers the current host catalog, including collapsed items. Sessions absent from that catalog are outside the search. Some hosts supply partial status, and events may cover only terminal agents. Use refresh to resync. A generic remote connection does not establish a cloud or VPS label. Failure indicators are transient.
 
-## 🛠️ Development and tests
+## Build
+
+Orca loads the plugin source directly. To generate the offline demo, run `npm ci --ignore-scripts` and `npm run build:preview`. The output is [preview/project-explorer.html](preview/project-explorer.html).
+
+## Tests
 
 For development, use Node.js 24, npm, Chrome and the Orca CLI. No environment file is required.
 

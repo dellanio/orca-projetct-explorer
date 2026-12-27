@@ -42,7 +42,7 @@ A árvore conta os workspaces **antes de filtrar**. Experimente buscar `cenario 
 - Os totais de pendências permanecem visíveis nos ramos recolhidos. Combine um estado com **Favoritos**. **Problemas** aparece quando um evento confirma falha. Dados parciais recebem um aviso.
 - Selecione uma sessão para focar um terminal existente. Para um chat sem terminal, o plugin abre o workspace e você escolhe a conversa. Ele nunca inicia ou retoma sessões.
 
-## 📦 Carregar no Orca
+## Instalação
 
 Use Orca 1.4.309 ou posterior. O painel está em português do Brasil. A pasta distribuível é [plugin/](plugin/), com seu próprio [manifesto](plugin/orca-plugin.json). O Orca carrega o TypeScript diretamente. Execute os comandos em um terminal PowerShell do Orca com Git e o CLI da sessão disponíveis.
 
@@ -53,11 +53,11 @@ Set-Location orca-projetct-explorer
 & $env:ORCA_CLI_COMMAND plugin dev load ./plugin --json
 ```
 
-Confira as permissões abaixo. Se concordar, execute o comando de aprovação retornado pelo seu Orca para essa pasta e versão. Substitua `<plugin-key>` pela chave informada pelo Orca. Você também pode abrir **Project Explorer** na lateral direita.
+Confira as permissões abaixo. Se concordar, execute o comando de aprovação retornado pelo seu Orca para essa pasta e versão. Substitua `PLUGIN_KEY` pela chave informada pelo Orca. Você também pode abrir **Project Explorer** na lateral direita.
 
 ```powershell
 & $env:ORCA_CLI_COMMAND plugin list --json
-& $env:ORCA_CLI_COMMAND plugin open <plugin-key> --panel project-explorer --json
+& $env:ORCA_CLI_COMMAND plugin open "PLUGIN_KEY" --panel project-explorer --json
 ```
 
 O modo de desenvolvimento recarrega automaticamente alterações na pasta autorizada. Use uma cópia confiável. Para removê-la, execute `& $env:ORCA_CLI_COMMAND plugin dev unload ./plugin --json` na raiz do repositório.
@@ -73,11 +73,15 @@ O modo de desenvolvimento recarrega automaticamente alterações na pasta autori
 
 O plugin não envia telemetria nem faz requisições externas. Processa nomes, caminhos, títulos das sessões e estados em memória. O Orca persiste preferências da visualização, incluindo identificadores. Os títulos podem conter texto privado. Revise capturas antes de compartilhar. O plugin não solicita transcrições nem conteúdo do terminal. Consulte [Segurança](SECURITY.md).
 
-## ⚠️ Limites
+## Limitações
 
 A busca inclui os itens recolhidos do catálogo atual do host. Sessões ausentes do catálogo ficam fora da busca. Alguns hosts fornecem dados parciais e os eventos podem cobrir apenas agentes de terminal. Use o botão de atualizar para sincronizar. Uma conexão remota genérica não identifica nuvem ou VPS. Os avisos de falha são temporários.
 
-## 🛠️ Desenvolvimento e testes
+## Compilação
+
+O Orca carrega o código do plugin diretamente. Para gerar a demonstração offline, execute `npm ci --ignore-scripts` e `npm run build:preview`. A saída fica em [preview/project-explorer.html](preview/project-explorer.html).
+
+## Testes
 
 Para desenvolver, use Node.js 24, npm, Chrome e o CLI do Orca. O arquivo de ambiente é opcional.
 
