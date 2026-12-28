@@ -5,7 +5,7 @@ const cli = process.env.ORCA_CLI_COMMAND
 assert.ok(cli, 'Abra o workspace no Orca para usar o CLI desta versão.')
 function run(action) {
   const raw = execFileSync(cli,['plugin',action,'plugin','--json'], {
-    encoding:'utf8', stdio:['ignore','pipe','inherit'], windowsHide:true
+    encoding:'utf8', stdio:['ignore','pipe','inherit'], windowsHide:true, maxBuffer:8*1024*1024
   })
   const answer = JSON.parse(raw)
   assert.ok(answer.ok, raw)
@@ -18,7 +18,7 @@ const {plugin} = run('inspect')
 assert.match(plugin.pluginKey,/^[a-z0-9-]+\.project-explorer$/i)
 assert.deepEqual(plugin.grants.capabilities.map(c=>c.kind).sort(),['agent:read','workspace:read','workspace:write'])
 assert.deepEqual(plugin.grants.contributions.map(c=>c.kind),['panels'])
-run('test')
+assert.equal(run('test').code,0)
 const {panels} = run('check')
 const rendered = {}
 for(const p of panels){
@@ -27,6 +27,22 @@ for(const p of panels){
   const output=JSON.stringify(p.tree)
   assert.doesNotMatch(output,/Não foi possível atualizar/)
   rendered[p.scenario]=output
+}
+for(const name of ['painel','trabalhando','recente','aguardando','fechado','volume']){
+  for(const suffix of ['','Claro']){
+    const tree=rendered[name+suffix]
+    assert.ok(tree,name+suffix)
+    if(name==='recente') assert.doesNotMatch(tree,/Expandir todos|Retrair todos/)
+    else {
+      assert.match(tree,/Expandir todos/)
+      assert.match(tree,/Retrair todos/)
+    }
+    if(name==='trabalhando'){
+      assert.match(tree,/2 projetos.*3 frentes/)
+      assert.match(tree,/2 de 4/)
+      assert.ok(tree.includes('active-'+(suffix?'light':'dark')+'.png'))
+    }
+  }
 }
 assert.match(rendered.arvore,/Ajuste das lanternas/)
 assert.match(rendered.arvore,/Iluminação do cais/)

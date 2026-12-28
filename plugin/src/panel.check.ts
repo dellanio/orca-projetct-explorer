@@ -11,7 +11,59 @@ const results = {
   ]}
 }
 const prefs = { favorites:['red'], expanded:['c:Games','p:red'], categories:{} }
+// Fictional projects for light, dark and high-volume checks.
+const projects=['api-aurora','bot-farol','site-orbita','game-lanterna'].map((name,i)=>({
+  ...project,name,id:'p'+i,path:'sample/'+i
+}))
+const workspaces=['Principal','Entrada','Rotinas','Arquivo','Entrega','Rascunhos'].map((name,i)=>({
+  ...results['workspace.list'].workspaces[0],id:'w'+i,name,projectId:'p'+[0,1,1,1,1,2][i]
+}))
+const waiting='Revisar permissões'
+const working='Sincronizar o catálogo e validar o histórico completo de atualizações do pedido'
+const demo={
+  'project.list':{projects,truncated:false},
+  'workspace.list':{workspaces,truncated:false},
+  'agents.list':({workspaceId}:{workspaceId:string})=>{
+    const rows:Record<string,string[]>={w0:[working],w1:['Importar eventos','Gerar resumo','Conferir arquivos','Enviar relatório'],
+      w2:['Atualizar índice','Comparar versões'],w3:[],w4:['Ler fila'],w5:Array.from({length:20},(_,i)=>'Página '+(i+1))}
+    return {agents:rows[workspaceId].map((title,i)=>({
+      title,agent:'demo',state:workspaceId==='w0'||(workspaceId==='w1'&&i<2)?'working':'done',
+      terminalId:workspaceId+'-'+i,stateStartedAt:100-i
+    }))}
+  }
+}
+const overview={...demo,'agents.list':(input:{workspaceId:string})=>{
+  const r=demo['agents.list'](input)
+  if(input.workspaceId==='w2') r.agents.unshift({title:waiting,agent:'demo',state:'waiting',terminalId:'note',stateStartedAt:200})
+  return r
+}}
+const open={favorites:['p1'],categories:{},expanded:['c:Games','c:Sistemas','c:Automações','p:p0','p:p1','w:w1','w:w2']}
+const filtered={
+  ...demo,
+  'workspace.list':{workspaces:workspaces.filter(w=>['w0','w1','w5'].includes(w.id)),truncated:false},
+  'agents.list':(input:{workspaceId:string})=>{
+    const r=demo['agents.list'](input)
+    if(input.workspaceId==='w5') r.agents.push(...demo['agents.list']({workspaceId:'w2'}).agents)
+    return r
+  }
+}
+const active={results:filtered,persisted:{plugin:{status:'working'}}}
+const full={results:overview,persisted:{plugin:{prefs:open}}}
+const recent={results:overview,persisted:{plugin:{prefs:open,mode:'activity'}}}
+const pending={results:overview,persisted:{plugin:{prefs:open,status:'waiting'}}}
+const volume={results:{...results,
+  'workspace.list':{workspaces:Array.from({length:10},(_,i)=>({...results['workspace.list'].workspaces[0],id:'test'+i,name:'Grupo '+i})),truncated:false},
+  'agents.list':{agents:Array.from({length:35},(_,i)=>({
+  title:'Solicitação '+i,agent:'demo',state:i<12?'waiting':i<25?'working':'done',
+  terminalId:'vol-'+i,stateStartedAt:i
+}))}},persisted:{plugin:{status:'waiting'}}}
 export default defineCheck({
+  trabalhando:active, trabalhandoClaro:{...active,theme:'light'},
+  painel:full, painelClaro:{...full,theme:'light'},
+  recente:recent, recenteClaro:{...recent,theme:'light'},
+  aguardando:pending, aguardandoClaro:{...pending,theme:'light'},
+  fechado:{results:overview}, fechadoClaro:{results:overview,theme:'light'},
+  volume, volumeClaro:{...volume,theme:'light'},
   arvore:{results, persisted:{plugin:{prefs}}},
   pendencias:{results, persisted:{plugin:{prefs,mode:'activity',status:'waiting'}}},
   vazio:{results:{'project.list':{projects:[],truncated:false},'workspace.list':{workspaces:[],truncated:false}}},

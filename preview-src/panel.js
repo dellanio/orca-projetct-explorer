@@ -24,7 +24,10 @@ const icons = {
   done:'M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0M8 12l3 3 5-6',
   favorites:'M12 2l3 6.6 7 .9-5.2 5 1.3 7-6.1-3.4-6.1 3.4 1.3-7-5.2-5 7-.9Z',
   search:'M17 10a7 7 0 1 1-14 0 7 7 0 0 1 14 0M15 15l6 6',
-  next:'M9 5l7 7-7 7', collapse:'M6 8l6-5 6 5M6 16l6 5 6-5',
+  next:'M9 5l7 7-7 7',
+  plus:'M5 12h14M12 5v14', minus:'M5 12h14', close:'M6 6l12 12M6 18 18 6',
+  workspace:'M6 3v12m0-2q12 0 12-4M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0M21 6a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+  front:'M4 8h16v12H4zM12 8V4h-2M8 13v2m8-2v2M2 13v3m20-3v3',
   more:'M4 12h.8m6.8 0h.8m6.8 0h.8', folder:'M2 6q0-2 2-2h5l3 3h8q2 0 2 2v9q0 2-2 2H4q-2 0-2-2z',
   open:'M3 18V6q0-2 2-2h4l3 3h7q2 0 2 2M3 19l3-8h16l-3 8z',
   sun:'M16 12a4 4 0 1 1-8 0 4 4 0 1 1 8 0M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5',
@@ -58,7 +61,8 @@ const defaults = () => ({ favorites:['game-lanterna','site-vento'], categories:{
 const storageKey='project-explorer.preview.v1'
 let prefs = defaults()
 try {prefs = {...prefs, ...JSON.parse(localStorage.getItem(storageKey))}} catch {}
-let mode='tree', filter='all', stars=false, folded=[], selected='', editProject
+const overrides=new Map()
+let mode='tree', filter='all', stars=false, selected='', editProject
 const q=$('q'), results=$('results')
 function message(text='') {
   $('notice').hidden=!text
@@ -81,136 +85,197 @@ function button(label, cls, action, ...children) {
   return node
 }
 function changeView() {
-  selected=''; folded=[]; results.scrollTop=0
+  selected=''; overrides.clear(); results.scrollTop=0
   message(); render()
 }
 function edit(project) {
   editProject=project
+  $('favorite').checked=project.favorite
   $('project').textContent=project.name
   $('category').value=prefs.categories[project.id]||''
   document.querySelector('dialog').showModal()
 }
-function pending(n) {
-  const tag=el('span','pending')
-  tag.append(icon('waiting'),String(n))
-  tag.title=n+' aguardando resposta'
-  return tag
+const quantity=(n,singular,plural)=>n+' '+(n===1?singular:plural)
+const frontCount=rows=>rows.filter(r=>r.state!=='empty' && r.state!=='unknown').length
+const waitingCount=rows=>rows.filter(r=>r.state==='waiting').length
+
+function mark(name) {
+  const img=el('img')
+  img.alt=''
+  img.src=marks[name+'-'+prefs.theme]
+  return img
 }
+
+function stateText(row) {
+  const label=el('span','state '+row.state,labels[row.state])
+  if(row.state==='working') label.prepend(mark('pulse'))
+  return label
+}
+
 function session(project,row,list=false) {
-  const status=row.failed?'failed':row.state
+  const line=el('div','line'+(list?' entry':'')+(selected===row.id?' chosen':''))
+  const context=[project.name,row.workspaceName,row.environment].filter(Boolean).join(' / ')
+  const name=[row.title,context,labels[row.state]].join(' · ')
   const title=el('span','cut',row.title)
-  if(list) title.append(el('small','',[project.name,row.workspaceName,row.environment].filter(Boolean).join(' · ')))
-  const b=button([row.title,project.name,row.workspaceName,labels[row.state]].filter(Boolean).join(' · '), 'session '+status+'-icon'+(selected===row.id?' chosen':''), ()=>{
-    selected=row.id; render()
+  if(list) title.append(el('small','',context))
+  const b=button(name,'session '+row.state+'-icon',()=>{
+    selected=row.id
+    render()
     message(row.title+' · Prévia. '+(row.terminal?'O plugin tentará focar o terminal existente.':'O plugin abrirá o workspace. Escolha o chat no Orca.'))
-  },icon(status),title,list?el('time','',-row.at+' min'):el('span','state '+status,({waiting:'Aguardando',working:'Trabalhando',done:'Turno finalizado'})[row.state]))
+  },icon(row.state==='working'?'front':row.state),title)
   b.dataset.session=row.id
-  return b
+  if(list) b.append(stateText(row))
+  line.append(b)
+  if(!list) line.append(button('Detalhes · '+name,'rail details',()=>{
+    selected=row.id
+    render()
+    message([row.title,context,labels[row.state]].join(' · '))
+  },stateText(row)))
+  return line
 }
-function render() {
-  const auto=!!q.value.trim() || filter!=='all'
-  const expanded=id=>auto?!folded.includes(id):prefs.expanded.includes(id)
-  const flip=id=>{
-    if(auto) folded=toggle(folded,id)
-    else {prefs.expanded=toggle(prefs.expanded,id); save()}
+
+function summary(count,waiting,open) {
+  const rail=el('span','rail')
+  rail.append(waiting && !open ? el('span','pending',waiting+' à espera') : el('span','total',count))
+  return rail
+}
+
+function renderTree(projects,auto,filtered) {
+  // Filtered changes live only until the next search, filter or view change.
+  const expanded=id=>overrides.get(id) ?? (auto || prefs.expanded.includes(id))
+  function change(ids,open) {
+    if(filtered) {
+      for(const id of ids) overrides.set(id,open)
+    } else {
+      const saved=new Set(prefs.expanded)
+      for(const id of ids) open?saved.add(id):saved.delete(id)
+      prefs.expanded=[...saved]
+      save()
+    }
     render()
   }
+  function all(open) {
+    const ids=new Set()
+    for(const p of projects){
+      ids.add(p.category)
+      if(p.rows.length) ids.add(p.id)
+      if(p.workspaceCount>1) for(const group of p.groups) ids.add('w:'+group.id)
+    }
+    change(ids,open)
+  }
+  function branch(id,label,cls,glyph,text) {
+    const b=button(label,cls,()=>change([id],!expanded(id)),icon('next','chev'),glyph,el('span','cut',text))
+    b.setAttribute('aria-expanded',expanded(id))
+    return b
+  }
+  $('modes').append(
+    button('Expandir todos','icon expand',()=>all(true),icon('plus')),
+    button('Retrair todos','icon',()=>all(false),icon('minus'))
+  )
+  for(const cat of categories){
+    const group=projects.filter(p=>p.category===cat)
+    if(!group.length) continue
+    const waiting=group.reduce((sum,p)=>sum+waitingCount(p.rows),0)
+    const head=branch(cat,cat,'group',icon(cat),cat+(waiting&&!expanded(cat)?' · '+group.length:''))
+    head.append(summary(quantity(group.length,'projeto','projetos'),waiting,expanded(cat)))
+    results.append(head)
+    if(!expanded(cat)) continue
+    const projectsNode=el('div','branch')
+    results.append(projectsNode)
+    for(const p of group){
+      const line=el('div','line project')
+      const glyph=p.favorite?mark('star'):icon(expanded(p.id)?'open':'folder')
+      const name=p.rows.length?branch(p.id,p.name,'name',glyph,p.name):
+        button(p.name,'name',()=>edit(p),el('span','chev'),glyph,el('span','cut',p.name))
+      const showing=frontCount(p.rows)
+      const count=auto && showing && showing!==p.total?showing+' de '+p.total:
+        p.workspaceCount>1?quantity(p.workspaceCount,'workspace','workspaces'):
+        p.total?quantity(p.total,'frente','frentes'):'Sem sessão'
+      const rail=summary(count,waitingCount(p.rows),expanded(p.id))
+      rail.append(button('Detalhes de '+p.name,'icon',()=>edit(p),icon('more')))
+      line.append(name,rail)
+      projectsNode.append(line)
+      if(!p.rows.length || !expanded(p.id)) continue
+      const sessions=el('div','branch')
+      projectsNode.append(sessions)
+      for(const workspace of p.groups) {
+        let parent=sessions
+        if(p.workspaceCount>1){
+          const id='w:'+workspace.id
+          const heading=branch(id,'Workspace · '+workspace.name,'workspace',icon('workspace'),workspace.name)
+          const size=frontCount(workspace.rows)
+          heading.append(summary(size?quantity(size,'frente','frentes'):'Sem sessão',waitingCount(workspace.rows),expanded(id)))
+          sessions.append(heading)
+          if(!expanded(id)) continue
+          parent=el('div','branch')
+          sessions.append(parent)
+        }
+        for(const row of workspace.rows) {
+          if(row.state==='empty') parent.append(button('Abrir workspace · '+workspace.name,'session empty',()=>message('Prévia. O plugin abrirá o workspace.'),icon('folder'),el('span','cut','Abrir workspace'),summary('Sem sessão')))
+          else parent.append(session(p,row))
+        }
+      }
+    }
+  }
+}
+
+function clearFilters() {
+  q.value=''
+  filter='all'
+  stars=false
+  changeView()
+  q.focus()
+}
+
+function render() {
+  const auto=!!q.value.trim() || filter!=='all'
+  const filtered=auto || stars
   const {projects,counts}=projectView(data,prefs,q.value,filter,stars)
-  const filters=$('filters'), modes=$('modes')
-  results.replaceChildren(); filters.replaceChildren(); modes.replaceChildren()
+  const filters=$('filters'), modes=$('modes'), totals=$('totals')
+  const scroll=results.scrollTop
+  results.replaceChildren()
+  filters.replaceChildren()
+  modes.replaceChildren()
   document.documentElement.dataset.theme=prefs.theme
   $('theme').replaceChildren(icon(prefs.theme==='dark'?'sun':'moon'))
   $('theme').title=prefs.theme==='dark'?'Usar tema claro':'Usar tema escuro'
   $('theme').setAttribute('aria-label',$('theme').title)
   for (const [key,label] of Object.entries({waiting:'Precisa de você',working:'Trabalhando',done:'Finalizados',favorites:'Favoritos'})) {
+    const active=key==='favorites'?stars:filter===key
+    const glyph=active?mark('active'):key==='working'?mark('pulse'):key==='favorites'?mark('star'):icon(key)
     const b=button(label,key+'-icon',()=>{
       if(key==='favorites') stars=!stars
-      else filter=filter===key?'all':key
+      else filter=active?'all':key
       changeView()
-    },icon(key),label,el('b','',counts[key]))
-    b.setAttribute('aria-pressed',key==='favorites'?stars:filter===key)
+    },glyph,label,el('b','',counts[key]))
+    b.setAttribute('aria-pressed',active)
     if(key==='done') b.title='Turnos finalizados, independentemente do andamento do projeto'
     filters.append(b)
   }
   for(const [key,label] of [['tree','Projetos'],['activity','Atividade']]){
     const b=button(label,'',()=>{mode=key;changeView()},icon(key==='tree'?'tree':'working'),label)
-    if(key==='tree') b.append(el('small','',projects.length))
     b.setAttribute('aria-pressed',key===mode)
     modes.append(b)
   }
-  if(mode==='tree'){
-    modes.append(button('Recolher tudo','icon',()=>{
-      if(auto) folded=[...categories,...projects.map(p=>p.id)]
-      else {prefs.expanded=[]; save()}
-      render()
-    },icon('collapse')))
-    for(const cat of categories){
-      const group=projects.filter(p=>p.category===cat)
-      if(!group.length) continue
-      const n=group.reduce((sum,p)=>sum+p.pending,0)
-      const head=button(cat+(n?' · '+n+' aguardando':''),'group',()=>flip(cat),icon('next','chev'),icon(cat),cat,el('span','total',group.length))
-      head.setAttribute('aria-expanded',expanded(cat))
-      if(n) head.append(pending(n))
-      results.append(head)
-      if(!expanded(cat)) continue
-      const branch=el('div','branch')
-      results.append(branch)
-      for(const p of group){
-        const line=el('div','project')
-        const name=button(p.name+(p.pending?' · '+p.pending+' aguardando':''),'name',()=>flip(p.id),icon('next','chev'),icon(expanded(p.id)?'open':'folder'),el('span','cut',p.name))
-        name.setAttribute('aria-expanded',expanded(p.id))
-        if(expanded(p.id) && p.rows[0]?.environment) name.append(el('span','tag',p.rows[0].environment))
-        if(p.pending) name.append(pending(p.pending))
-        else name.append(el('span','total',p.total||'Sem sessão'))
-        const star=button('Favorito · '+p.name,'icon star',()=>{prefs.favorites=toggle(prefs.favorites,p.id);save();render()},icon('favorites'))
-        star.setAttribute('aria-pressed',p.favorite)
-        line.append(name,star,button('Categoria · '+p.name,'icon',()=>edit(p),icon('more')))
-        branch.append(line)
-        if(!expanded(p.id)) continue
-        const sessions=el('div','branch')
-        if(!p.rows.length) sessions.append(el('div','session empty','Sem sessão disponível'))
-        for(const group of p.groups) {
-          let parent=sessions
-          const id='w:'+group.id
-          if(p.workspaceCount>1){
-            const heading=button('Workspace · '+group.name,'workspace',()=>flip(id),icon('next','chev'),icon('tree'),el('span','cut',group.name))
-            heading.setAttribute('aria-expanded',expanded(id))
-            if(group.pending) heading.append(pending(group.pending))
-            else if(group.rows.every(r=>r.state==='empty')) heading.append(el('span','total','Sem sessão'))
-            sessions.append(heading)
-            if(!expanded(id)) continue
-            parent=el('div','branch children')
-            sessions.append(parent)
-          }
-          for(const row of group.rows) {
-            if(row.state==='empty') parent.append(button('Abrir workspace · '+group.name,'session empty',()=>message('Prévia. O plugin abrirá o workspace.'),icon('folder'),'Abrir workspace'))
-            else parent.append(session(p,row))
-          }
-        }
-        branch.append(sessions)
-      }
+  const count=projects.reduce((sum,p)=>sum+frontCount(p.rows),0)
+  totals.replaceChildren(quantity(projects.length,'projeto','projetos')+' · '+quantity(count,'frente','frentes'))
+  if(filtered) totals.append(button('Limpar filtros','',clearFilters,icon('close'),'Limpar filtros'))
+  if(mode==='tree') renderTree(projects,auto,filtered)
+  else {
+    for(const {project,row} of activity(projects)) {
+      if(row.state==='empty') results.append(button(row.workspaceName,'session empty',()=>message('Prévia. O plugin abrirá o workspace.'),icon('folder'),el('span','cut',row.workspaceName+' / '+project.name),stateText(row)))
+      else results.append(session(project,row,true))
     }
-  } else {
-    const items=activity(projects)
-    for(const key of ['waiting','working','done','empty']){
-      const group=items.filter(i=>i.row.state===key)
-      if(key==='empty') group.push(...projects.filter(p=>p.rows.length===0).map(project=>({project})))
-      if(!group.length) continue
-      const heading=el('div','bucket '+key)
-      heading.append(icon(key),labels[key]+' · '+group.length)
-      results.append(heading)
-      for(const {project,row} of group){
-        const item=el('div','entry')
-        item.append(row && row.state!=='empty'?session(project,row,true):button(project.name,'session empty',()=>{mode='tree';q.value=project.name;changeView()},icon('folder'),[project.name,row?.workspaceName].filter(Boolean).join(' · ')))
-        results.append(item)
-      }
+    for(const project of projects.filter(p=>!p.rows.length)){
+      results.append(button(project.name,'session empty',()=>edit(project),icon('folder'),el('span','cut',project.name),'Sem sessão'))
     }
   }
-  if(!projects.length){
-    const blank=el('div','blank',data.length?'Nenhum resultado para esta combinação.':'Nenhum projeto disponível.')
-    blank.append(button('Limpar busca e filtros','',()=>{q.value='';filter='all'; stars=false;changeView();q.focus()},'Limpar busca e filtros'))
-    results.append(blank)
-  }
+  modes.append(button('Atualizar','icon refresh',()=>{
+    render()
+    message('Prévia atualizada com os mesmos exemplos fictícios.')
+  },icon('reset')))
+  if(!projects.length) results.append(el('div','blank','Nenhum resultado para esta combinação.'))
+  results.scrollTop=scroll
 }
 $('logo').append(icon('tree')); $('glass').append(icon('search')); $('info').append(icon('info')); $('reset').append(icon('reset'))
 $('theme').onclick=()=>{prefs.theme=prefs.theme==='dark'?'light':'dark';save();render()}
@@ -219,21 +284,44 @@ $('category').append(new Option('Automática',''),...categories.map(c=>new Optio
 $('cancel').onclick=()=>document.querySelector('dialog').close()
 $('save').onclick=()=>{
   const value=$('category').value
+  if($('favorite').checked!==editProject.favorite) prefs.favorites=toggle(prefs.favorites,editProject.id)
   if(value) prefs.categories[editProject.id]=value
   else delete prefs.categories[editProject.id]
   document.querySelector('dialog').close()
+  const target=value||category(editProject.name)
+  if(target!==editProject.category && !prefs.expanded.includes(target)) prefs.expanded.push(target)
   save();changeView()
-  message(editProject.name+' · '+(value||category(editProject.name)))
+  const details=[...results.querySelectorAll('.project .icon')].find(b=>b.title==='Detalhes de '+editProject.name)
+  if(details) details.focus()
+  else q.focus()
+  message(editProject.name+' · '+target)
 }
 q.oninput=changeView
 document.addEventListener('keydown',event=>{
   if(document.querySelector('dialog').open) return
   if(event.key==='/' && document.activeElement!==q){event.preventDefault();q.focus()}
   if(event.key==='Escape'){q.value='';changeView();q.focus()}
-  if(results.contains(document.activeElement)&&['ArrowDown','ArrowUp'].includes(event.key)){
-    event.preventDefault()
-    const list=[...results.querySelectorAll('button:not(.icon)')]
-    list[list.indexOf(document.activeElement)+(event.key==='ArrowUp'?-1:1)]?.focus()
+  const current=document.activeElement
+  if(!results.contains(current) || !['ArrowDown','ArrowUp','ArrowLeft','ArrowRight','Home','End'].includes(event.key)) return
+  event.preventDefault()
+  const list=[...results.querySelectorAll('button:not(.icon,.details)')]
+  const item=current.closest('.line')?.querySelector('button') ?? current
+  const i=list.indexOf(item)
+  if(event.key==='ArrowUp') list[i-1]?.focus()
+  if(event.key==='ArrowDown') list[i+1]?.focus()
+  if(event.key==='Home') list[0]?.focus()
+  if(event.key==='End') list.at(-1)?.focus()
+  const state=item.getAttribute('aria-expanded')
+  if(event.key==='ArrowRight'){
+    if(state==='false') item.click()
+    else if(state==='true') list[i+1]?.focus()
+  }
+  if(event.key==='ArrowLeft'){
+    if(state==='true') item.click()
+    else {
+      const parent=item.closest('.branch')?.previousElementSibling
+      if(parent) (parent.matches('button')?parent:parent.querySelector('button'))?.focus()
+    }
   }
 })
 render()
