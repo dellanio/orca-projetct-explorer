@@ -53,3 +53,8 @@ captures/
 !assets/tree.png
 !assets/activity.png
 !preview/workspaces.png
+!plugin/assets/active-*.png
+!plugin/assets/star-*.png
+!plugin/assets/pulse-*.png
+!preview/expandido.png
+!preview/retraido.png

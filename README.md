@@ -4,7 +4,7 @@
 
 # Project Explorer
 
-**See which conversations need your attention across all your Orca projects.**
+**Find conversations waiting for you across your Orca projects.**
 
 [![Orca 1.4.309+](https://img.shields.io/badge/Orca-1.4.309%2B-4475BA.svg?style=flat)](plugin/orca-plugin.json) [![Plugin 0.1.0](https://img.shields.io/badge/Plugin-0.1.0-087E83.svg?style=flat)](plugin/orca-plugin.json) [![UI PT_BR](https://img.shields.io/badge/UI-PT_BR-535BAD.svg?style=flat)](plugin/orca-plugin.json) [![License MIT](https://img.shields.io/badge/License-MIT-218553.svg?style=flat)](LICENSE)
 
@@ -16,35 +16,59 @@
 
 ---
 
-## 📸 A tree that follows the project
+## 📸 Explore the panel
 
-These screenshots show the [interactive demo](preview/project-explorer.html) with entirely fictional data. Download the HTML and open it in a browser to try it without installing anything. The demo and plugin share the tree logic. Orca renders the plugin’s native controls.
+These screenshots come from the [offline demo](preview/project-explorer.html). All projects, conversations and states are fictional. Orca draws the plugin with native controls, so spacing and colors depend on your theme.
 
+<div align="center">
 <table>
-<tr><th>One workspace · three sessions</th><th>Multiple workspaces · matching session names</th></tr>
-<tr><td valign="top"><img width="380" src="preview/arvore.png" alt="Three conversations directly under the project" /></td><td valign="top"><img width="380" src="preview/workspaces.png" alt="Separate workspaces including an empty one" /></td></tr>
+<tr><th>+ Expandir todos · Expanded tree</th><th>− Retrair todos · Pending counts</th></tr>
+<tr><td align="center" valign="top"><a href="preview/expandido.png"><img src="preview/expandido.png" width="380" alt="Focus on plus with conversations grouped under their projects and workspaces" /></a></td><td align="center" valign="top"><a href="preview/retraido.png"><img src="preview/retraido.png" width="380" alt="Focus on minus with six closed categories and their pending counts" /></a></td></tr>
+<tr><th>Activity · Waiting for you</th><th>320 px · Active work in light mode</th></tr>
+<tr><td align="center" valign="top"><a href="preview/pendencias.png"><img src="preview/pendencias.png" width="380" alt="Five waiting conversations with project names and states" /></a></td><td align="center" valign="top"><a href="preview/estreito.png"><img src="preview/estreito.png" width="292" alt="Four conversations with the working filter selected" /></a></td></tr>
 </table>
 
-[View pending conversations](preview/pendencias.png) · [View at 320 px](preview/estreito.png)
+[One workspace with three conversations](preview/arvore.png) · [Matching titles in different workspaces](preview/workspaces.png)
 
-## 🔎 How it works
+</div>
 
-| Workspaces in a project | What the tree shows |
+## 🔎 Which conversation needs a reply?
+
+One project can have a chat waiting for you, a task still running and another turn already finished. Two workspaces can even have conversations with the same title. Project Explorer keeps each conversation alongside its project, workspace and current state.
+
+In **Projetos**, a *frente* is a conversation or activity reported by Orca. A project with no workspace stays visible. With one workspace, conversations sit directly under the project. With two or more, each workspace gets its own branch, including empty ones. The tree counts workspaces **before filtering**, so a single match keeps its context.
+
+## Using the panel
+
+| Control | What happens |
 | --- | --- |
-| None | The project stays visible with its empty state. |
-| One | Its sessions appear directly under the project. |
-| Two or more | Each workspace has its own collapsible branch, including empty workspaces. |
+| **+ Expandir todos** | Opens every category, project and workspace with children in the current results. |
+| **− Retrair todos** | Closes all those branches, including nested ones. Reopening a category leaves its projects closed. Neither button opens a conversation. |
+| **Search** | Finds projects, categories, workspaces and conversation titles, even inside closed branches. Accents and case are ignored. |
+| **Precisa de você** · **Trabalhando** · **Finalizados** | Show waiting or blocked turns, active work, or turns that have ended. A finished turn can belong to an ongoing project. **Problemas** appears for confirmed failures reported by events. |
+| **Favoritos** · **…** | Open project details to mark a favorite or change the suggested category based on name and path. Combine favorites with search and one state. |
+| **Atividade** | Lists waiting turns first, then other states, newest first within each state. Tree controls are available in **Projetos**. |
+| **Atualizar** | Requests a fresh catalog from Orca. |
 
-The tree counts workspaces **before filtering**. Try searching for `cenario revisao` in the demo. Only the matching conversation under **Cenário** is shown, and its workspace stays visible. Clear the search to recover the original expansion. Matching titles in different workspaces keep separate destinations.
+**Read the counts.** The filter buttons count the full catalog. The summary counts matching projects and conversations even when branches are closed. A project showing **1 de 3** has one matching conversation out of three. Closed branches show pending counts.
 
-- **Projetos** groups projects by name and path. Select a project in the native tree to mark it as a favorite or correct its category. The plugin remembers these choices and expanded branches.
-- **Atividade** puts waiting turns first and sorts by recency within each state. **Precisa de você** includes blocked and waiting agents. **Trabalhando** means active work. **Finalizados** means the last turn ended. Project completion is tracked separately by you.
-- Pending counts remain visible on collapsed branches. Combine a state with **Favoritos**. **Problemas** appears for confirmed failures reported by events. Missing data gets a warning.
-- Select a session to focus an existing terminal. For a chat without a terminal, the plugin opens the workspace and you choose the chat. It never launches or resumes sessions.
+**Keep your place.** Search and state filters open matching branches automatically. Favorites alone start from your saved tree. Changes to expansion while filtering are temporary. Choose **Limpar filtros** to return to the saved layout. Unfiltered expansion, favorites, category overrides, view and state filter persist in Orca.
+
+**Navigate.** Tab to a control and activate it with Enter or Space. Use the arrow keys in the tree. In the regular tree, select a status to read details without switching workspaces. Select a conversation title to request focus on its existing terminal. **For a chat without a terminal, the plugin opens the workspace and you choose the chat in Orca.** It never starts or resumes sessions.
+
+## Try it offline
+
+Download [project-explorer.html](preview/project-explorer.html) using GitHub's **Download raw file** button and open it in a browser. The file includes its own icons, styles and sample data. It shares the filtering and grouping model with the plugin. Navigation is simulated, and the demo saves preferences in browser storage when available.
+
+1. Press **−**, then search for `cenario revisao`. The matching conversation remains under **Cenário**.
+2. Try **+** and **−** with the search active. Clear the filters to return to the collapsed tree.
+3. Choose **Trabalhando**, inspect a status and switch to **Atividade**. Use the footer reset button to restore the examples.
 
 ## Installation
 
-Use Orca 1.4.309 or newer. The panel language is Brazilian Portuguese. The distributable folder is [plugin/](plugin/), with its own [manifest](plugin/orca-plugin.json). Orca loads the TypeScript directly. Run these commands from an Orca PowerShell terminal with Git and the session CLI available.
+Use Orca 1.4.309 or newer. The panel language is Brazilian Portuguese. The distributable folder is [plugin/](plugin/), with its own [manifest](plugin/orca-plugin.json). Orca loads the TypeScript directly. Loading a development folder can override another copy with the same key. Review the files and permissions before approval.
+
+Run these commands from an Orca PowerShell terminal with Git and the session CLI available.
 
 ```powershell
 git clone https://github.com/dellanio/orca-projetct-explorer.git
@@ -53,7 +77,7 @@ Set-Location orca-projetct-explorer
 & $env:ORCA_CLI_COMMAND plugin dev load ./plugin --json
 ```
 
-Review the exact permissions below. If you consent, run the approval command that your Orca CLI returns for this folder and version. Replace `PLUGIN_KEY` below with the key that Orca reports. You can also open **Project Explorer** from the right sidebar.
+If you consent, run the approval command that your Orca CLI returns for this folder and version. Replace `PLUGIN_KEY` below with the key that Orca reports. You can also open **Project Explorer** from the right sidebar.
 
 ```powershell
 & $env:ORCA_CLI_COMMAND plugin list --json
@@ -75,7 +99,7 @@ The plugin has no telemetry or external requests. It processes names, paths, ses
 
 ## Limitations
 
-Search covers the current host catalog, including collapsed items. Sessions absent from that catalog are outside the search. Some hosts supply partial status, and events may cover only terminal agents. Use refresh to resync. A generic remote connection does not establish a cloud or VPS label. Failure indicators are transient.
+Search covers the current host catalog, including collapsed items. Sessions absent from that catalog are outside the search. Some hosts supply partial status, and events may cover only terminal agents. Use refresh to resync. A generic remote connection does not establish a cloud or VPS label. Failure indicators are transient. Above 250 visible rows, the tree switches to a compact layout with status in the conversation label and no separate status buttons. Long titles may be shortened.
 
 ## Build
 
@@ -90,7 +114,7 @@ npm ci --ignore-scripts
 npm test
 ```
 
-`npm run test:ci` checks the shared TypeScript model, exercises the offline interface in Chrome and verifies documentation links. The full suite adds generated Orca types, manifest validation, permission checks, worker and panel tests and rendered scenarios on a simulated host. `npm run build:preview` rebuilds the standalone HTML from fictional fixtures. See [Contributing](CONTRIBUTING.md).
+`npm run test:ci` checks the shared TypeScript model, exercises keyboard navigation, expansion and filtering in Chrome at four widths in both themes and verifies documentation links. The full suite adds generated Orca types, manifest validation, permission checks, worker and panel tests and rendered scenarios on a simulated host. `npm run build:preview` rebuilds the standalone HTML from fictional fixtures. Run `npm run test:preview -- --screenshots` after the build to refresh the six demo images. See [Contributing](CONTRIBUTING.md).
 
 ## 📄 License
 

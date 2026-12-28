@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src data:; style-src 'unsafe-inline'; script-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
   <title>Project Explorer · Prévia local</title>
   <style>/* CSS */</style>
 </head>
@@ -11,18 +11,20 @@
   <main aria-label="Project Explorer">
     <header>
       <div class="title"><span id="logo"></span><h1>Project Explorer</h1><button id="theme" type="button" class="icon"></button></div>
-      <div class="search"><span id="glass"></span><input type="search" id="q" aria-label="Buscar projetos e conversas" autocomplete="off" placeholder="Projetos, workspaces e conversas"><kbd>/</kbd></div>
+      <div class="search"><span id="glass"></span><input type="search" id="q" aria-label="Buscar projetos e conversas" autocomplete="off" placeholder="Buscar projetos e conversas"><kbd>/</kbd></div>
       <nav aria-label="Filtros" id="filters"></nav>
       <div id="modes" aria-label="Organização" role="group"></div>
+      <div id="totals" aria-live="polite"></div>
     </header>
     <section id="results" aria-label="Resultados" tabindex="-1"></section>
     <div id="notice" role="status" hidden></div>
     <footer><span id="info"></span><div><strong>Prévia local</strong> · Dados inteiramente fictícios</div><button class="icon" type="button" id="reset" title="Restaurar exemplos" aria-label="Restaurar exemplos"></button></footer>
   </main>
-  <dialog aria-labelledby="project"><h2 id="project"></h2><label for="category">Categoria</label><select id="category"></select><button type="button" id="save">Aplicar</button><button type="button" id="cancel">Cancelar</button></dialog>
+  <dialog aria-labelledby="project"><h2 id="project"></h2><label><input id="favorite" type="checkbox"> Favoritar projeto</label><label for="category">Categoria</label><select id="category"></select><button type="button" id="save">Aplicar</button><button type="button" id="cancel">Cancelar</button></dialog>
   <script type="module">
     /* MODEL */
     const names = /* NAMES */
+    const marks = /* MARKS */
     /* APP */
   </script>
 </body>
