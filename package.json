@@ -5,7 +5,7 @@
                     "build:preview":  "node scripts/build.mjs",
                     "test:preview":  "node scripts/verify.mjs",
                     "test":  "npm run test:ci \u0026\u0026 node scripts/check.mjs",
-                    "test:ci":  "tsc --noEmit --strict --target ES2022 plugin/src/model.ts \u0026\u0026 node --test scripts/model.test.mjs \u0026\u0026 node scripts/build.mjs \u0026\u0026 node scripts/verify.mjs \u0026\u0026 node scripts/docs.mjs"
+                    "test:ci":  "tsc --noEmit --strict --target ES2022 plugin/src/model.ts \u0026\u0026 node --test scripts/model.test.mjs scripts/mesa-projection.test.mjs \u0026\u0026 node scripts/build.mjs \u0026\u0026 node scripts/verify.mjs \u0026\u0026 node scripts/docs.mjs"
                 },
     "devDependencies":  {
                             "playwright-core":  "1.66.1",

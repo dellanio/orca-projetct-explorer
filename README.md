@@ -32,6 +32,16 @@ These screenshots come from the [offline demo](preview/project-explorer.html). A
 
 </div>
 
+## Work board
+
+The **Mesa de trabalho** section below the tree is collapsed by default and read-only. It groups tasks by project into follow-up and backlog tabs, with a filter for open questions. The plugin reads one local file, `~/.orca-project-explorer/mesa.json`. You generate it outside Orca, with your own Git access to the queue (only `fetch` and `show`):
+
+```powershell
+node scripts/mesa-projection.mjs --remote <queue-repository-url>
+```
+
+Use `--remote`, `--mirror` and `--out` to change the source or paths; paths inside a repository are refused. Nothing runs on a schedule: run it again for a new reading, then press the section's refresh button. A reading older than one hour is marked as outdated.
+
 ## 🔎 Which conversation needs a reply?
 
 One project can have a chat waiting for you, a task still running and another turn already finished. Two workspaces can even have conversations with the same title. Project Explorer keeps each conversation alongside its project, workspace and current state.
