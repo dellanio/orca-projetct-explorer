@@ -8,6 +8,7 @@ import {
   type Preferences, type Front, type Category, type VisibleProject
 } from './model'
 import type { Snapshot } from './protocol'
+import { mesaSection, setupMesa } from './mesa-panel'
 
 const prefs = atom<Preferences>('prefs',{favorites:[], expanded:[], categories:{}},{persist:'plugin'})
 const mode = atom('mode','tree',{persist:'plugin'})
@@ -104,6 +105,7 @@ export function setup(ctx: PanelContext) {
     })
   )
   void reload()
+  setupMesa(ctx)
 }
 
 let navigation = 0
@@ -384,5 +386,6 @@ export default function Panel() {
           set(prefs,{...pref,categories:overrides,expanded:[...new Set([...pref.expanded,'c:'+cat])]})
         }}/>
     </Box>:null}
+    {mesaSection()}
   </Box>
 }

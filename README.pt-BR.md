@@ -32,6 +32,16 @@ Estas capturas vêm da [demonstração offline](preview/project-explorer.html). 
 
 </div>
 
+## Mesa de trabalho
+
+A seção **Mesa de trabalho**, abaixo da árvore, começa recolhida e é somente leitura. Ela agrupa tarefas por projeto em abas Acompanhamento e Backlog, com filtro para perguntas abertas. O plugin lê um único arquivo local, `~/.orca-project-explorer/mesa.json`. Você o gera fora do Orca, com o seu acesso Git à fila (só `fetch` e `show`):
+
+```powershell
+node scripts/mesa-projection.mjs --remote <queue-repository-url>
+```
+
+Use `--remote`, `--mirror` e `--out` para mudar a origem ou os caminhos; caminhos dentro de um repositório são recusados. Nada roda por agendamento: rode de novo para uma nova leitura e aperte o botão de reler da seção. Uma leitura com mais de uma hora aparece como desatualizada.
+
 ## 🔎 Qual conversa precisa de resposta?
 
 No mesmo projeto, uma conversa pode aguardar sua resposta enquanto uma tarefa continua em execução e outro turno já terminou. Dois workspaces podem até ter conversas com o mesmo título. O Project Explorer mostra cada conversa junto de seu projeto, workspace e estado atual.

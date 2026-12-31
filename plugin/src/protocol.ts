@@ -1,4 +1,5 @@
 import type { Project } from './model'
+import type { MesaReply } from './mesa'
 
 export type Snapshot = { projects: Project[]; warnings: string[] }
 export type Target = { workspace: string; terminal?: string }
@@ -8,5 +9,6 @@ declare module 'orca' {
   interface PluginRequests {
     catalog: { output: Snapshot }
     focus: { input: Target; output: Focus }
+    mesa: { output: MesaReply }
   }
 }

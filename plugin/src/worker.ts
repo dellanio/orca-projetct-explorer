@@ -1,6 +1,10 @@
 import type { OrcaWorkerApi } from 'orca/worker'
 import { category, type Front, type Project, type State } from './model'
 import type { Focus, Snapshot } from './protocol'
+import { readFile, stat } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
+import { parseMesa, type MesaReply } from './mesa'
 
 const agentState: Record<string, State> = { waiting:'waiting', blocked:'waiting', working:'working', done:'done' }
 const frontState: Record<string, State> = { permission:'waiting', working:'working', done:'done' }
@@ -73,7 +77,20 @@ async function catalog(orca: OrcaWorkerApi, signal: AbortSignal): Promise<Snapsh
   return {projects:Array.from(projects.values()), warnings:[...warnings]}
 }
 
+// The only file this plugin reads: a local projection built outside Orca. Nothing is written.
+async function mesa(): Promise<MesaReply> {
+  const file = process.env.PROJECT_EXPLORER_MESA_FILE || join(homedir(), '.orca-project-explorer', 'mesa.json')
+  try {
+    if ((await stat(file)).size > 2 * 1024 * 1024) return {status:'invalid'}
+    const parsed = parseMesa(JSON.parse(await readFile(file, 'utf8')))
+    return parsed ? {status:'ok', mesa:parsed} : {status:'invalid'}
+  } catch (error) {
+    return {status:(error as {code?:string}).code === 'ENOENT' ? 'missing' : 'invalid'}
+  }
+}
+
 export default function activate(orca: OrcaWorkerApi) {
+  orca.panels.handle('mesa', mesa)
   orca.panels.handle('catalog', (_, {signal}) => catalog(orca,signal))
   orca.panels.handle('focus', async ({workspace,terminal}, {signal}): Promise<Focus> => {
     if (terminal) {

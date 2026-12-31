@@ -1,4 +1,5 @@
 import { defineCheck, hostError } from 'orca/testing'
+import type { MesaReply } from './mesa'
 
 const project = {id:'red',name:'game-lanterna',kind:'git',hostId:'local',path:'sample'}
 const results = {
@@ -57,7 +58,23 @@ const volume={results:{...results,
   title:'Solicitação '+i,agent:'demo',state:i<12?'waiting':i<25?'working':'done',
   terminalId:'vol-'+i,stateStartedAt:i
 }))}},persisted:{plugin:{status:'waiting'}}}
+// Fictional work board reading for the section below the tree.
+const board:MesaReply={status:'ok',mesa:{queue_sha:'0'.repeat(40),generated_at:'2030-01-01T12:00:00Z',skipped:0,projects:[
+  {id:'farol',repo:'demo/farol',omitted:0,tasks:[
+    {id:'001',title:'Escolher a cor da lanterna antes de publicar a versão nova',status:'waiting',waitReason:'needs_input',
+      assignee:'lider-demo',executor:'claude',environment:'Local',machine:'maquina-demo',
+      blockers:['Falta a decisão sobre a cor.'],questions:['Azul ou verde?']},
+    {id:'002',title:'Publicar demonstração',status:'done',environment:'Nuvem',blockers:[],questions:[],
+      pr:'https://github.com/demo/farol/pull/7'},
+    {id:'003',title:'Ideia futura',status:'pending',blockers:[],questions:[]}
+  ]},
+  {id:'ponte',repo:'demo/ponte',omitted:0,tasks:[]}
+]}}
+const mesa={results,requests:{mesa:()=>board},persisted:{plugin:{prefs,mesaOpen:true}}}
+const missing:MesaReply={status:'missing'}
+const mesaAusente={...mesa,requests:{mesa:()=>missing}}
 export default defineCheck({
+  mesa, mesaClaro:{...mesa,theme:'light'}, mesaAusente,
   trabalhando:active, trabalhandoClaro:{...active,theme:'light'},
   painel:full, painelClaro:{...full,theme:'light'},
   recente:recent, recenteClaro:{...recent,theme:'light'},
