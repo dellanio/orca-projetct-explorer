@@ -36,13 +36,15 @@ These screenshots come from the [offline demo](preview/project-explorer.html). A
 
 The panel has two sections, **Workspaces Locais** (the tree) and **Mesa de Trabalho** (the work board). Minimize either one to a header with its counts, or press ⤢ to give it the full height and ⤡ to bring both back.
 
-The work board starts minimized and is read-only. It groups tasks by project into follow-up and backlog tabs. Filter them by what needs you, in progress, blocked or done; **Bloqueados** also includes paused tasks that do not depend on your answer. The plugin reads one local file, `~/.orca-project-explorer/mesa.json`. You generate it outside Orca, with your own Git access to the queue (only `fetch` and `show`):
+The work board starts minimized and is read-only. It groups tasks by project into follow-up and backlog tabs. Filter them by what needs you, in progress, blocked or done; **Bloqueados** also includes paused tasks that do not depend on your answer. Connect it once from a terminal, with your own Git access to the queue:
 
 ```powershell
 node scripts/mesa-projection.mjs --remote <queue-repository-url>
 ```
 
-Use `--remote`, `--mirror` and `--out` to change the source or paths; paths inside a repository are refused. Nothing runs on a schedule: run it again for a new reading, then press the section's refresh button. A reading older than one hour shows a warning in the section header; hover over it for the time and queue commit.
+This saves the queue address, a private mirror and the last reading in `~/.orca-project-explorer`. From then on, the section's refresh button fetches the queue, and so does opening the board when the reading is more than five minutes old. The worker runs Git with your saved credentials, never prompts for a login and never writes to the queue. Nothing runs on a schedule. If a fetch fails, the last reading stays and the section header shows a warning; a reading older than one hour is marked too. Hover over the warning for the reason, time and queue commit.
+
+`--mirror` and `--out` write to other paths, which the panel does not use; paths inside a repository are refused.
 
 ## 🔎 Which conversation needs a reply?
 
@@ -107,7 +109,7 @@ Development mode reloads edits to the approved folder automatically. Use a trust
 | `agent:read` | Reads per-workspace agent status, titles, identifiers and changes. |
 | `workspace:write` | Required for opening workspaces and focusing terminals. Orca also grants broader actions such as renaming workspaces or hiding projects. This worker calls only the two navigation methods. |
 
-The plugin has no telemetry or external requests. It processes names, paths, session titles and status in memory. Orca persists view preferences, including IDs. Titles can contain private text. Review captures before sharing. The plugin requests neither transcripts nor terminal contents. See [Security](SECURITY.md).
+The plugin has no telemetry. Its only external request is the Git fetch of the work queue you connected; without one, it makes none. It processes names, paths, session titles and status in memory. Orca persists view preferences, including IDs. Titles can contain private text. Review captures before sharing. The plugin requests neither transcripts nor terminal contents. See [Security](SECURITY.md).
 
 ## Limitations
 

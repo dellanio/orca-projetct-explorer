@@ -1,5 +1,5 @@
 import { defineCheck, hostError } from 'orca/testing'
-import type { MesaReply } from './mesa'
+import type { MesaReply, MesaSync } from './mesa'
 
 const project = {id:'red',name:'game-lanterna',kind:'git',hostId:'local',path:'sample'}
 const results = {
@@ -71,14 +71,17 @@ const board:MesaReply&{status:'ok'}={status:'ok',mesa:{queue_sha:'0'.repeat(40),
   ]},
   {id:'ponte',repo:'demo/ponte',omitted:0,tasks:[]}
 ]}}
-const mesa={results,requests:{mesa:()=>board},persisted:{plugin:{prefs,mesaOpen:true}}}
+// A scenario must never reach the real queue file or Git.
+const reading=(reply:MesaReply,sync:MesaSync['sync']='ok')=>({mesa:()=>reply,mesaSync:():MesaSync=>({sync,reply})})
+const mesa={results,requests:reading(board),persisted:{plugin:{prefs,mesaOpen:true}}}
 const mesaFoco={...mesa,persisted:{plugin:{prefs,mesaOpen:true,localOpen:false}}}
 const mesaMinimizada={...mesa,persisted:{plugin:{prefs,mesaOpen:false}}}
 const old:MesaReply={status:'ok',mesa:{...board.mesa,generated_at:'2026-01-01T12:00:00Z'}}
-const mesaAtrasada={...mesaFoco,requests:{mesa:()=>old}}
+const mesaAtrasada={...mesaFoco,requests:reading(old)}
 const missing:MesaReply={status:'missing'}
-const mesaAusente={...mesa,requests:{mesa:()=>missing}}
-export default defineCheck({
+const mesaAusente={...mesa,requests:reading(missing,'unset')}
+const offline=reading(missing,'unset')
+const scenarios={
   mesa, mesaClaro:{...mesa,theme:'light'}, mesaAusente, mesaFoco, mesaAtrasada, mesaMinimizada,
   trabalhando:active, trabalhandoClaro:{...active,theme:'light'},
   painel:full, painelClaro:{...full,theme:'light'},
@@ -94,4 +97,6 @@ export default defineCheck({
     workspaceId:'w',paneKey:'pane',terminalId:'t2',state:'done',receivedAt:5,
     mainAgent:{state:'done',outcome:'failure',stateStartedAt:5}
   }}]}
-})
+}
+export default defineCheck(Object.fromEntries(Object.entries(scenarios).map(([name,scenario])=>
+  [name,{requests:offline,...scenario}])) as Parameters<typeof defineCheck>[0])

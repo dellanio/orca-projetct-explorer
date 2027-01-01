@@ -17,6 +17,8 @@ export type MesaTask = {
 export type MesaProject = { id: string; repo: string; omitted: number; tasks: MesaTask[] }
 export type Mesa = { queue_sha: string; generated_at: string; skipped: number; projects: MesaProject[] }
 export type MesaReply = { status: 'ok'; mesa: Mesa } | { status: 'missing' } | { status: 'invalid' }
+/** `unset`: no queue address was ever saved, so there is nowhere to fetch from. */
+export type MesaSync = { sync: 'ok' | 'unset' | 'failed'; reply: MesaReply }
 export type MesaTab = 'follow' | 'backlog'
 
 const statuses: MesaStatus[] = ['pending', 'in-progress', 'waiting', 'done', 'failed']
@@ -95,7 +97,9 @@ export function ageText(generatedAt: string, now: number) {
   const hours = Math.max(0, Math.floor((now - Date.parse(generatedAt)) / 3600000))
   return 'há ' + (hours < 24 ? hours + 'h' : Math.floor(hours / 24) + 'd')
 }
-// Nothing refreshes the file on a schedule, so age is the only sign it fell behind.
+// Nothing runs on a schedule: opening the board fetches past the first limit, and the
+// warning appears past the second, when fetching was not possible.
+export const needsFetch = (generatedAt: string, now: number) => now - Date.parse(generatedAt) > 5 * 60000
 export const isStale = (generatedAt: string, now: number) => now - Date.parse(generatedAt) > 60 * 60000
 
 const waitLabels: Record<string, string> = {

@@ -36,13 +36,15 @@ Estas capturas vêm da [demonstração offline](preview/project-explorer.html). 
 
 O painel tem duas seções, **Workspaces Locais** (a árvore) e **Mesa de Trabalho**. Minimize qualquer uma para ver só o cabeçalho com as contagens, ou aperte ⤢ para dar a ela toda a altura e ⤡ para voltar às duas.
 
-A Mesa começa minimizada e é somente leitura. Ela agrupa tarefas por projeto em abas Acompanhamento e Backlog. Filtre pelo que precisa de você, está em andamento, bloqueado ou concluído; **Bloqueados** inclui também tarefas em espera que não dependem da sua resposta. O plugin lê um único arquivo local, `~/.orca-project-explorer/mesa.json`. Você o gera fora do Orca, com o seu acesso Git à fila (só `fetch` e `show`):
+A Mesa começa minimizada e é somente leitura. Ela agrupa tarefas por projeto em abas Acompanhamento e Backlog. Filtre pelo que precisa de você, está em andamento, bloqueado ou concluído; **Bloqueados** inclui também tarefas em espera que não dependem da sua resposta. Conecte a fila uma vez pelo terminal, com o seu acesso Git:
 
 ```powershell
 node scripts/mesa-projection.mjs --remote <queue-repository-url>
 ```
 
-Use `--remote`, `--mirror` e `--out` para mudar a origem ou os caminhos; caminhos dentro de um repositório são recusados. Nada roda por agendamento: rode de novo para uma nova leitura e aperte o botão de reler da seção. Uma leitura com mais de uma hora mostra um alerta no cabeçalho da seção; passe o mouse para ver o horário e o commit da fila.
+Isso guarda o endereço da fila, um espelho privado e a última leitura em `~/.orca-project-explorer`. A partir daí, o botão de atualizar da seção busca a fila, e abrir a Mesa também busca quando a leitura tem mais de cinco minutos. O worker executa o Git com as suas credenciais salvas, nunca pede login e nunca escreve na fila. Nada roda por agendamento. Se a busca falhar, a última leitura permanece e o cabeçalho mostra um alerta; leituras com mais de uma hora também são marcadas. Passe o mouse no alerta para ver o motivo, o horário e o commit da fila.
+
+`--mirror` e `--out` gravam em outros caminhos, que o painel não usa; caminhos dentro de um repositório são recusados.
 
 ## 🔎 Qual conversa precisa de resposta?
 
@@ -107,7 +109,7 @@ O modo de desenvolvimento recarrega automaticamente alterações na pasta autori
 | `agent:read` | Lê estados, títulos, identificadores e alterações dos agentes por workspace. |
 | `workspace:write` | Necessária para abrir workspaces e focar terminais. O Orca também concede ações mais amplas, como renomear workspaces e ocultar projetos. O worker usa somente os dois métodos de navegação. |
 
-O plugin não envia telemetria nem faz requisições externas. Processa nomes, caminhos, títulos das sessões e estados em memória. O Orca persiste preferências da visualização, incluindo identificadores. Os títulos podem conter texto privado. Revise capturas antes de compartilhar. O plugin não solicita transcrições nem conteúdo do terminal. Consulte [Segurança](SECURITY.md).
+O plugin não envia telemetria. Sua única requisição externa é a busca por Git da fila que você conectou; sem ela, não faz nenhuma. Processa nomes, caminhos, títulos das sessões e estados em memória. O Orca persiste preferências da visualização, incluindo identificadores. Os títulos podem conter texto privado. Revise capturas antes de compartilhar. O plugin não solicita transcrições nem conteúdo do terminal. Consulte [Segurança](SECURITY.md).
 
 ## Limitações
 

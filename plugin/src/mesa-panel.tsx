@@ -3,36 +3,49 @@ import {
   Box, Text, Code, Link, Button, IconButton, Collapsible, Tabs, Tab, Spinner, EmptyState, Separator
 } from 'orca'
 import {
-  ageText, clampLines, countTasks, isStale, matches, needsMe, statusText, tabTasks,
-  type Mesa, type MesaFilter, type MesaProject, type MesaTab, type MesaTask
+  ageText, clampLines, countTasks, isStale, matches, needsFetch, needsMe, statusText, tabTasks,
+  type Mesa, type MesaFilter, type MesaProject, type MesaReply, type MesaTab, type MesaTask
 } from './mesa'
 import { filterPill, isMaximized, isOpen, mark, onSectionOpen, sectionHeader, tag } from './layout'
 
 const data = atom<Mesa | null>(null)
-const problem = atom<'' | 'missing' | 'error'>('')
+const problem = atom<'' | 'missing' | 'error' | 'unset' | 'failed'>('')
 const busy = atom(false)
+const fetching = atom(false)
 const filter = atom<MesaFilter>('all')
 // Expansion made under a filter is kept apart, so it never changes the unfiltered list.
 const openProjects = atom<Record<string, boolean>>({})
 const tabs = atom<Record<string, MesaTab>>({})
 const limits = atom<Record<string, number>>({})
 const fullText = atom<Record<string, boolean>>({})
-let load = async () => {}
+let load = async (_force = false) => {}
 
 export function setupMesa(ctx: PanelContext) {
-  load = async () => {
+  const show = (reply: MesaReply) => {
+    if (reply.status === 'ok') { set(data, reply.mesa); set(problem, '') }
+    // The last good reading stays on screen, marked as outdated.
+    else set(problem, reply.status === 'missing' ? 'missing' : 'error')
+  }
+  // The local file draws at once; the queue itself is fetched when asked or when that reading aged.
+  load = async (force = false) => {
     if (read(busy)) return
     set(busy, true)
     try {
-      const reply = await plugin.request('mesa', undefined, { signal: ctx.signal, timeoutMs: 30000 })
+      if (!force) {
+        const reply = await plugin.request('mesa', undefined, { signal: ctx.signal, timeoutMs: 30000 })
+        if (ctx.signal.aborted) return
+        show(reply)
+        if (reply.status === 'ok' && !needsFetch(reply.mesa.generated_at, Date.now())) return
+      }
+      set(fetching, true)
+      const { sync, reply } = await plugin.request('mesaSync', undefined, { signal: ctx.signal, timeoutMs: 90000 })
       if (ctx.signal.aborted) return
-      if (reply.status === 'ok') { set(data, reply.mesa); set(problem, '') }
-      // The last good reading stays on screen, marked as outdated.
-      else set(problem, reply.status === 'missing' ? 'missing' : 'error')
+      show(reply)
+      if (reply.status === 'ok' && sync !== 'ok') set(problem, sync)
     } catch {
-      if (!ctx.signal.aborted) set(problem, 'error')
+      if (!ctx.signal.aborted) set(problem, read(data) ? 'failed' : 'error')
     } finally {
-      if (!ctx.signal.aborted) set(busy, false)
+      if (!ctx.signal.aborted) { set(busy, false); set(fetching, false) }
     }
   }
   onSectionOpen('mesa', () => load())
@@ -40,7 +53,7 @@ export function setupMesa(ctx: PanelContext) {
   void load()
 }
 
-const generate = 'Gere o arquivo com o script scripts/mesa-projection.mjs.'
+const generate = 'Rode uma vez scripts/mesa-projection.mjs com --remote e o endereço da fila.'
 const plural = (n: number, one: string, many: string) => n + ' ' + (n === 1 ? one : many)
 const filled = (value?: string) => value && !['não informado', 'null'].includes(value.trim().toLowerCase()) ? value : undefined
 
@@ -142,11 +155,14 @@ function filterBar(mesa: Mesa) {
 function queueStatus(mesa: Mesa) {
   const issue = read(problem), now = Date.now()
   const reading = 'Fila lida em ' + new Date(mesa.generated_at).toLocaleString('pt-BR') + ' · ' + mesa.queue_sha
+  if (read(fetching)) return <Spinner key="queue-status" label="Buscando" />
   if (!issue && !isStale(mesa.generated_at, now))
     return <IconButton key="queue-status" icon="info" size="xs" variant="ghost" label="Estado da fila" tooltip={reading} />
+  const [label, reason] = issue === 'unset' ? ['Sem origem', 'O endereço da fila não está configurado. ' + generate] :
+    issue === 'failed' ? ['Busca falhou', 'Não foi possível buscar a fila agora.'] :
+    issue ? ['Leitura falhou', 'Não foi possível ler o arquivo local.'] : ['Fila ' + ageText(mesa.generated_at, now), 'Desatualizado.']
   return <Button key="queue-status" icon="warning" size="xs" variant="outline" tone="warning"
-    tooltip={(issue ? 'Desatualizado: a última releitura falhou. ' : 'Desatualizado. ') + reading}>
-    {issue ? 'Releitura falhou' : 'Fila ' + ageText(mesa.generated_at, now)}</Button>
+    tooltip={reason + ' ' + reading}>{label}</Button>
 }
 
 function body() {
@@ -190,8 +206,8 @@ export function mesaSection() {
     maxHeight={open && !maximized ? '55%' : undefined}>
     {sectionHeader('mesa', mesa ? summary(mesa) : null, <Box direction="row" gap="xs" shrink={false}>
       {mesa ? queueStatus(mesa) : null}
-      <IconButton label="Reler a Mesa" tooltip="Reler a Mesa" icon="refresh" size="xs" variant="ghost"
-        disabled={read(busy)} onPress={() => load()} />
+      <IconButton label="Buscar a fila agora" icon="refresh" size="xs" variant="ghost"
+        disabled={read(busy)} onPress={() => load(true)} />
     </Box>)}
     {open ? body() : null}
   </Box>

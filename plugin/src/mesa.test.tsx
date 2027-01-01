@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as panel from './panel'
 import * as main from './worker'
-import { ageText, clampLines, countTasks, isStale, needsMe, parseMesa, tabTasks, type MesaReply } from './mesa'
+import { ageText, clampLines, countTasks, isStale, needsMe, needsFetch, parseMesa, tabTasks, type MesaReply, type MesaSync } from './mesa'
 
 const now = new Date().toISOString()
 // Fictional queue data only.
@@ -22,16 +22,19 @@ const section={label:'Mesa de Trabalho'}
 const local={label:'Workspaces Locais'}
 const search={label:'Buscar projetos e conversas'}
 const farol={label:'farol'}
+const refresh={label:'Buscar a fila agora'}
 const pill=(key:string)=>({testId:'mesa-filter:'+key})
 
-async function open(reply:() => MesaReply, persisted?:Record<string,unknown>) {
-  let calls=0
+async function open(reply:() => MesaReply, persisted?:Record<string,unknown>,
+  sync:() => MesaSync | Promise<MesaSync>=() => ({sync:'ok',reply:reply()})) {
+  let calls=0, syncs=0
   const host=mockHost({capabilities:['workspace:read','agent:read'],requests:{
     catalog:()=>({projects:[],warnings:[]}),
-    mesa:()=>{calls++; return reply()}
+    mesa:()=>{calls++; return reply()},
+    mesaSync:()=>{syncs++; return sync()}
   }})
   const view=await mount(panel,{host, ...(persisted?{persisted:{plugin:persisted}}:{})})
-  return {view, text:()=>JSON.stringify(view.tree()), calls:()=>calls}
+  return {view, text:()=>JSON.stringify(view.tree()), calls:()=>calls, syncs:()=>syncs}
 }
 const ok=():MesaReply=>({status:'ok', mesa:parseMesa(raw)!})
 
@@ -179,13 +182,34 @@ test('carregando, vazio, ausente, erro e desatualizado',async()=>{
   assert.match(old.text(),/Desatualizado/)
   assert.match(old.text(),/Fila há \d+d/)
   assert.equal(ageText(now,Date.parse(now)+90*60000),'há 1h')
-  let fail=false
-  const later=await open(()=>fail?{status:'invalid'}:ok(),{mesaOpen:true})
-  fail=true
-  await later.view.press({label:'Reler a Mesa'})
-  assert.match(later.text(),/Desatualizado/)
+  const later=await open(ok,{mesaOpen:true},()=>({sync:'failed',reply:ok()}))
+  await later.view.press(refresh)
+  assert.match(later.text(),/Busca falhou/)
   assert.match(later.text(),/farol/)
   assert.deepEqual(later.view.errors,[])
+})
+
+test('o botão busca a fila e a abertura só busca quando a leitura envelheceu',async()=>{
+  const fresh=parseMesa({...raw,queue_sha:'b'.repeat(40),projects:[{id:'novo',repo:'demo/novo',tasks:[]}]})!
+  const synced=():MesaSync=>({sync:'ok',reply:{status:'ok',mesa:fresh}})
+  const recent=await open(ok,{mesaOpen:true},synced)
+  assert.equal(recent.syncs(),0)
+  await recent.view.press(refresh)
+  assert.equal(recent.syncs(),1)
+  assert.equal(recent.calls(),1)
+  assert.ok(recent.view.find({label:'novo'}))
+  assert.equal(recent.view.find(farol),null)
+  const old=await open(()=>({status:'ok',mesa:{...parseMesa(raw)!,generated_at:'2026-01-01T00:00:00Z'}}),{mesaOpen:true},synced)
+  assert.equal(old.syncs(),1)
+  assert.ok(old.view.find({label:'novo'}))
+  assert.ok(!old.text().includes('Buscando'))
+  assert.ok(!needsFetch(now,Date.parse(now)+4*60000))
+  assert.ok(needsFetch(now,Date.parse(now)+6*60000))
+  const unset=await open(ok,{mesaOpen:true},()=>({sync:'unset',reply:ok()}))
+  await unset.view.press(refresh)
+  assert.match(unset.text(),/Sem origem/)
+  assert.ok(unset.view.find(farol))
+  for(const {view} of [recent,old,unset]) { assert.deepEqual(view.errors,[]); assert.deepEqual(view.warnings,[]) }
 })
 
 test('worker lê só o arquivo local e distingue ausente de inválido',async()=>{
@@ -200,6 +224,9 @@ test('worker lê só o arquivo local e distingue ausente de inválido',async()=>
     writeFileSync(file,JSON.stringify(raw))
     const reply=await worker.request('mesa') as MesaReply
     assert.ok(reply.status==='ok' && reply.mesa.projects.length===2)
+    const saved=await worker.request('mesaSync') as MesaSync
+    assert.equal(saved.sync,'unset')
+    assert.ok(saved.reply.status==='ok' && saved.reply.mesa.projects.length===2)
     assert.deepEqual(worker.host.calls,[])
   } finally {
     delete process.env.PROJECT_EXPLORER_MESA_FILE

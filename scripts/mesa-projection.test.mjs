@@ -4,7 +4,7 @@ import { execFileSync } from 'node:child_process'
 import { mkdtempSync, mkdirSync, writeFileSync, readFileSync, rmSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, dirname } from 'node:path'
-import { project } from './mesa-projection.mjs'
+import { project, savedRemote } from '../plugin/src/projection.ts'
 
 const git = (cwd, ...args) => execFileSync('git', ['-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
   '-c', 'commit.gpgsign=false', '-c', 'core.autocrlf=false', ...args], { cwd, encoding: 'utf8' })
@@ -41,11 +41,11 @@ function fixture() {
   return { root, source, sha: git(source, 'rev-parse', 'HEAD').trim() }
 }
 
-test('gera projeção mínima só dos projetos com vínculo canônico', t => {
+test('gera projeção mínima só dos projetos com vínculo canônico', async t => {
   const { root, source, sha } = fixture()
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const out = join(root, 'saida', 'mesa.json')
-  project({ remote: source, mirror: join(root, 'espelho.git'), out })
+  await project({ remote: source, mirror: join(root, 'espelho.git'), out })
   const text = readFileSync(out, 'utf8')
   const mesa = JSON.parse(text)
   assert.equal(mesa.schema_version, '1.0')
@@ -64,21 +64,27 @@ test('gera projeção mínima só dos projetos com vínculo canônico', t => {
   assert.ok(!text.includes('Texto reservado'))
 })
 
-test('recusa gravar ou espelhar dentro de um repositório', t => {
+test('recusa gravar ou espelhar dentro de um repositório', async t => {
   const { root, source } = fixture()
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const inside = join(source, 'mesa.json')
-  assert.throws(() => project({ remote: source, mirror: join(root, 'espelho.git'), out: inside }), /reposit/)
-  assert.throws(() => project({ remote: source, mirror: join(source, 'espelho.git'), out: join(root, 'mesa.json') }), /reposit/)
+  await assert.rejects(() => project({ remote: source, mirror: join(root, 'espelho.git'), out: inside }), /reposit/)
+  await assert.rejects(() => project({ remote: source, mirror: join(source, 'espelho.git'), out: join(root, 'mesa.json') }), /reposit/)
   assert.ok(!existsSync(inside))
 })
 
-test('falha de leitura preserva a projeção anterior', t => {
+test('falha de leitura preserva a projeção anterior', async t => {
   const { root, source } = fixture()
   t.after(() => rmSync(root, { recursive: true, force: true }))
   const out = join(root, 'mesa.json'), mirror = join(root, 'espelho.git')
-  project({ remote: source, mirror, out })
+  await project({ remote: source, mirror, out })
+  assert.equal(await savedRemote(mirror), source)
   const before = readFileSync(out, 'utf8')
-  assert.throws(() => project({ remote: join(root, 'nao-existe'), mirror, out }))
+  await assert.rejects(() => project({ remote: join(root, 'nao-existe'), mirror, out }))
   assert.equal(readFileSync(out, 'utf8'), before)
+  // Without an address, the saved one is used.
+  assert.equal(await savedRemote(mirror), source)
+  await project({ mirror, out })
+  assert.notEqual(readFileSync(out, 'utf8'), before)
+  await assert.rejects(() => project({ mirror: join(root, 'vazio.git'), out }), /--remote/)
 })
