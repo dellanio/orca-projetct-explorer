@@ -1,6 +1,6 @@
 import {
   atom, read, set, update, plugin, type PanelContext, type Tone,
-  Box, Text, Code, Link, Button, IconButton, Collapsible, Tabs, Tab, Spinner, EmptyState, Separator
+  Box, Text, Code, Link, Button, IconButton, Select, Collapsible, Tabs, Tab, Spinner, EmptyState, Separator
 } from 'orca'
 import {
   ageText, clampLines, countTasks, isStale, matches, needsFetch, needsMe, statusText, tabTasks,
@@ -12,8 +12,10 @@ const data = atom<Mesa | null>(null)
 const problem = atom<'' | 'missing' | 'error' | 'unset' | 'failed'>('')
 const busy = atom(false)
 const fetching = atom(false)
-const filter = atom<MesaFilter>('all')
-// Expansion made under a filter is kept apart, so it never changes the unfiltered list.
+const chosen = atom<MesaFilter[]>([])
+const everyProject = '*'
+const projectId = atom(everyProject)
+// Expansion made under a filter or for a single project is kept apart, so it never changes the unfiltered list.
 const openProjects = atom<Record<string, boolean>>({})
 const tabs = atom<Record<string, MesaTab>>({})
 const limits = atom<Record<string, number>>({})
@@ -103,22 +105,26 @@ function card(project: MesaProject, task: MesaTask) {
   </Box>
 }
 
-function projectBlock(project: MesaProject) {
-  const only = read(filter)
-  const key = only === 'all' ? project.id : only + ':' + project.id
-  const open = read(openProjects)[key] ?? only !== 'all'
+/** The project picked in the combobox, unless it left the queue since then. */
+const pickedProject = (mesa: Mesa) => mesa.projects.find(p => p.id === read(projectId))
+
+function projectBlock(project: MesaProject, picked: boolean) {
+  const only = read(chosen)
+  const narrowed = picked || only.length > 0
+  const key = narrowed ? [picked ? 'only' : '', ...only, project.id].join(':') : project.id
+  const open = read(openProjects)[key] ?? narrowed
   const rows = { follow: tabTasks(project, 'follow', only), backlog: tabTasks(project, 'backlog', only) }
   // Under a filter, start on the tab that has the results.
-  const tab = read(tabs)[key] ?? (only !== 'all' && !rows.follow.length && rows.backlog.length ? 'backlog' : 'follow')
+  const tab = read(tabs)[key] ?? (narrowed && !rows.follow.length && rows.backlog.length ? 'backlog' : 'follow')
   const pending = project.tasks.filter(needsMe).length
   const content = () => {
     const limit = read(limits)[project.id] ?? 15
     return <Box gap="sm">
       {rows[tab].length ? rows[tab].slice(0, limit).map(task => card(project, task)) :
-        <Text size="xs" muted>{only === 'all' ? 'Nenhuma tarefa nesta aba.' : 'Nenhuma tarefa nesta aba com este filtro.'}</Text>}
+        <Text size="xs" muted>{!only.length ? 'Nenhuma tarefa nesta aba.' : 'Nenhuma tarefa nesta aba com este filtro.'}</Text>}
       {rows[tab].length > limit ? <Button size="xs" variant="ghost"
         onPress={() => update(limits, all => ({ ...all, [project.id]: limit + 15 }))}>Mostrar mais</Button> : null}
-      {tab === 'follow' && project.omitted && (only === 'all' || only === 'done') ?
+      {tab === 'follow' && project.omitted && (!only.length || only.includes('done')) ?
         <Text size="xs" muted>{project.omitted + ' concluídas antigas fora da leitura.'}</Text> : null}
     </Box>
   }
@@ -134,21 +140,29 @@ function projectBlock(project: MesaProject) {
 }
 
 const pills: { key: MesaFilter; label: string; tone?: Tone }[] = [
-  { key: 'all', label: 'Todos' }, { key: 'mine', label: 'Precisa de mim', tone: 'warning' },
+  { key: 'mine', label: 'Precisa de mim', tone: 'warning' },
   { key: 'running', label: 'Em andamento', tone: 'accent' }, { key: 'blocked', label: 'Bloqueados', tone: 'danger' },
   { key: 'done', label: 'Concluídos', tone: 'success' }, { key: 'failed', label: 'Falhas', tone: 'danger' }
 ]
 
 function filterBar(mesa: Mesa) {
-  const current = read(filter)
-  return <Box direction="row" wrap gap="xs" shrink={false}>
-    {pills.map(({ key, label, tone }) => {
-      const count = countTasks(mesa, key)
-      // Like "Problemas" in the local section, failures only take space when there are any.
-      if (key === 'failed' && !count && current !== key) return null
-      return filterPill({ id: 'mesa-filter:' + key, list: label + ' na Mesa', label, count: key === 'all' ? undefined : count, active: current === key, tone, compact: true,
-        onPress: () => set(filter, current === key ? 'all' : key) })
-    })}
+  const only = read(chosen), picked = pickedProject(mesa)
+  return <Box gap="xs" shrink={false}>
+    <Select label="Projeto da Mesa" labelHidden value={picked?.id ?? everyProject}
+      options={[{ value: everyProject, label: 'Todos os projetos' }, ...mesa.projects.map(p => ({ value: p.id, label: p.id }))]}
+      onChange={value => set(projectId, value)} />
+    <Box direction="row" wrap gap="xs">
+      {filterPill({ id: 'mesa-filter:all', list: 'Todos na Mesa', label: 'Todos', active: !only.length, compact: true,
+        onPress: () => set(chosen, []) })}
+      {pills.map(({ key, label, tone }) => {
+        const count = countTasks(picked ? [picked] : mesa.projects, key), active = only.includes(key)
+        // Like "Problemas" in the local section, failures only take space when there are any.
+        if (key === 'failed' && !count && !active) return null
+        return filterPill({ id: 'mesa-filter:' + key, list: label + ' na Mesa', label, count, active, tone, compact: true,
+          // Kept in the order of the pills, so the same choice always has the same expansion.
+          onPress: () => set(chosen, pills.map(p => p.key).filter(k => k === key ? !active : only.includes(k))) })
+      })}
+    </Box>
   </Box>
 }
 
@@ -174,22 +188,23 @@ function body() {
     if (issue) return <EmptyState title="Não foi possível ler a Mesa" description={generate} icon="error" />
     return null
   }
-  const only = read(filter)
-  const projects = only === 'all' ? mesa.projects : mesa.projects.filter(p => p.tasks.some(t => matches(t, only)))
+  const only = read(chosen), picked = pickedProject(mesa)
+  const projects = (picked ? [picked] : mesa.projects).filter(p => !only.length || p.tasks.some(t => matches(t, only)))
   return <Box gap="xs" minHeight={0} grow>
     {filterBar(mesa)}
     {mesa.skipped ? <Text size="xs" tone="warning">{mesa.skipped + ' arquivos da fila não puderam ser lidos.'}</Text> : null}
     <Separator />
     <Box scroll="y" grow minHeight={0} gap="xs">
-      {projects.length ? projects.map(projectBlock) :
-        <Text size="xs" muted>{only === 'all' ? 'Nenhum projeto na Mesa.' :
-          only === 'mine' ? 'Nada precisa de você nesta leitura.' : 'Nenhuma tarefa com este filtro.'}</Text>}
+      {projects.length ? projects.map(p => projectBlock(p, !!picked)) :
+        <Text size="xs" muted>{!only.length ? 'Nenhum projeto na Mesa.' :
+          picked ? 'Nenhuma tarefa deste projeto com este filtro.' :
+          only.join() === 'mine' ? 'Nada precisa de você nesta leitura.' : 'Nenhuma tarefa com este filtro.'}</Text>}
     </Box>
   </Box>
 }
 
 function summary(mesa: Mesa) {
-  const mine = countTasks(mesa, 'mine'), blocked = countTasks(mesa, 'blocked'), running = countTasks(mesa, 'running')
+  const mine = countTasks(mesa.projects, 'mine'), blocked = countTasks(mesa.projects, 'blocked'), running = countTasks(mesa.projects, 'running')
   return <Box direction="row" wrap gap="xs">
     {mine ? tag(mine + ' precisa de mim', 'warning') : null}
     {blocked ? tag(plural(blocked, 'bloqueado', 'bloqueados'), 'danger') : null}

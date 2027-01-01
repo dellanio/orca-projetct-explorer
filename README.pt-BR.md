@@ -36,7 +36,7 @@ Estas capturas vêm da [demonstração offline](preview/project-explorer.html). 
 
 O painel tem duas seções, **Workspaces Locais** (a árvore) e **Mesa de Trabalho**. Minimize qualquer uma para ver só o cabeçalho com as contagens, ou aperte ⤢ para dar a ela toda a altura e ⤡ para voltar às duas.
 
-A Mesa começa minimizada e é somente leitura. Ela agrupa tarefas por projeto em abas Acompanhamento e Backlog. Filtre pelo que precisa de você, está em andamento, bloqueado ou concluído; **Bloqueados** inclui também tarefas em espera que não dependem da sua resposta. Conecte a fila uma vez pelo terminal, com o seu acesso Git:
+A Mesa começa minimizada e é somente leitura. Ela agrupa tarefas por projeto em abas Acompanhamento e Backlog. Escolha um só projeto na combobox e combine filtros para ver o que precisa de você, está em andamento, bloqueado ou concluído; as contagens dos filtros seguem o projeto escolhido. **Bloqueados** inclui também tarefas em espera que não dependem da sua resposta. Conecte a fila uma vez pelo terminal, com o seu acesso Git:
 
 ```powershell
 node scripts/mesa-projection.mjs --remote <queue-repository-url>
