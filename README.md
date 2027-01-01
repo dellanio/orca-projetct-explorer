@@ -34,13 +34,15 @@ These screenshots come from the [offline demo](preview/project-explorer.html). A
 
 ## Work board
 
-The **Mesa de trabalho** section below the tree is collapsed by default and read-only. It groups tasks by project into follow-up and backlog tabs, with a filter for open questions. The plugin reads one local file, `~/.orca-project-explorer/mesa.json`. You generate it outside Orca, with your own Git access to the queue (only `fetch` and `show`):
+The panel has two sections, **Workspaces Locais** (the tree) and **Mesa de Trabalho** (the work board). Minimize either one to a header with its counts, or press ⤢ to give it the full height and ⤡ to bring both back.
+
+The work board starts minimized and is read-only. It groups tasks by project into follow-up and backlog tabs. Filter them by what needs you, in progress, blocked or done; **Bloqueados** also includes paused tasks that do not depend on your answer. The plugin reads one local file, `~/.orca-project-explorer/mesa.json`. You generate it outside Orca, with your own Git access to the queue (only `fetch` and `show`):
 
 ```powershell
 node scripts/mesa-projection.mjs --remote <queue-repository-url>
 ```
 
-Use `--remote`, `--mirror` and `--out` to change the source or paths; paths inside a repository are refused. Nothing runs on a schedule: run it again for a new reading, then press the section's refresh button. A reading older than one hour is marked as outdated.
+Use `--remote`, `--mirror` and `--out` to change the source or paths; paths inside a repository are refused. Nothing runs on a schedule: run it again for a new reading, then press the section's refresh button. A reading older than one hour shows a warning in the section header; hover over it for the time and queue commit.
 
 ## 🔎 Which conversation needs a reply?
 

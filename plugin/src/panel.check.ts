@@ -59,22 +59,27 @@ const volume={results:{...results,
   terminalId:'vol-'+i,stateStartedAt:i
 }))}},persisted:{plugin:{status:'waiting'}}}
 // Fictional work board reading for the section below the tree.
-const board:MesaReply={status:'ok',mesa:{queue_sha:'0'.repeat(40),generated_at:'2030-01-01T12:00:00Z',skipped:0,projects:[
+const board:MesaReply&{status:'ok'}={status:'ok',mesa:{queue_sha:'0'.repeat(40),generated_at:'2030-01-01T12:00:00Z',skipped:0,projects:[
   {id:'farol',repo:'demo/farol',omitted:0,tasks:[
     {id:'001',title:'Escolher a cor da lanterna antes de publicar a versão nova',status:'waiting',waitReason:'needs_input',
       assignee:'lider-demo',executor:'claude',environment:'Local',machine:'maquina-demo',
-      blockers:['Falta a decisão sobre a cor.'],questions:['Azul ou verde?']},
+      blockers:['Falta a decisão sobre a cor: as duas opções passaram na revisão, mas só uma combina com a identidade do projeto de demonstração.','A arte final está fora da pasta permitida.'],questions:['Azul ou verde?']},
     {id:'002',title:'Publicar demonstração',status:'done',environment:'Nuvem',blockers:[],questions:[],
       pr:'https://github.com/demo/farol/pull/7'},
-    {id:'003',title:'Ideia futura',status:'pending',blockers:[],questions:[]}
+    {id:'003',title:'Ideia futura',status:'pending',blockers:[],questions:[]},
+    {id:'004',title:'Conferir o brilho no cais',status:'in-progress',executor:'claude',blockers:[],questions:[]}
   ]},
   {id:'ponte',repo:'demo/ponte',omitted:0,tasks:[]}
 ]}}
 const mesa={results,requests:{mesa:()=>board},persisted:{plugin:{prefs,mesaOpen:true}}}
+const mesaFoco={...mesa,persisted:{plugin:{prefs,mesaOpen:true,localOpen:false}}}
+const mesaMinimizada={...mesa,persisted:{plugin:{prefs,mesaOpen:false}}}
+const old:MesaReply={status:'ok',mesa:{...board.mesa,generated_at:'2026-01-01T12:00:00Z'}}
+const mesaAtrasada={...mesaFoco,requests:{mesa:()=>old}}
 const missing:MesaReply={status:'missing'}
 const mesaAusente={...mesa,requests:{mesa:()=>missing}}
 export default defineCheck({
-  mesa, mesaClaro:{...mesa,theme:'light'}, mesaAusente,
+  mesa, mesaClaro:{...mesa,theme:'light'}, mesaAusente, mesaFoco, mesaAtrasada, mesaMinimizada,
   trabalhando:active, trabalhandoClaro:{...active,theme:'light'},
   painel:full, painelClaro:{...full,theme:'light'},
   recente:recent, recenteClaro:{...recent,theme:'light'},

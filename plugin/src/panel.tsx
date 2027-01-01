@@ -1,7 +1,7 @@
 import {
   atom, read, set, update, plugin, on, type PanelContext, type TreeItem, type IconName,
   Box, Row, Grid, Button, IconButton, Input, Select, Tree, Text, EmptyState, Spinner, Separator,
-  List, ListItem, Badge, Image, env, type Tone
+  List, ListItem, Badge, type Tone
 } from 'orca'
 import {
   activity, categories, labels, projectView, toggle,
@@ -9,6 +9,7 @@ import {
 } from './model'
 import type { Snapshot } from './protocol'
 import { mesaSection, setupMesa } from './mesa-panel'
+import { filterPill, isOpen as sectionOpen, mark, sectionHeader, showSection, tag } from './layout'
 
 const prefs = atom<Preferences>('prefs',{favorites:[], expanded:[], categories:{}},{persist:'plugin'})
 const mode = atom('mode','tree',{persist:'plugin'})
@@ -128,9 +129,6 @@ const icons: Record<Category,IconName> = {
 const stateIcons: Record<Front['state'],IconName> = {waiting:'bell',working:'activity',done:'check',empty:'folder',unknown:'info'}
 const short = (value:string,max=90) => value.length>max ? value.slice(0,max-1)+'…' : value
 const tones:Record<string,Tone> = {waiting:'warning',working:'accent',done:'success',favorites:'warning',failed:'danger'}
-const mark = (name:string) => <Box width={16} height={16} shrink={false}>
-  <Image size="full" src={'assets/'+name+'-'+env.theme.colorScheme+'.png'} alt=""/>
-</Box>
 const stateLabel = (r:Front) => r.failed?'Falha confirmada':r.state==='unknown'?'Indisponível':labels[r.state]
 const stateText = (r:Front) => <Box direction="row" gap="xs" shrink={false}>
   {r.state==='working'&&!r.failed?mark('pulse'):null}
@@ -249,22 +247,13 @@ export default function Panel() {
   const filterButton=(key:string,title:string,count:number,icon:IconName)=>{
     const active=key==='favorites'?favorites:key===filter
     const label=key==='waiting'&&count>=10?'Aguardando':key==='working'&&count>=100?'Em curso':title
-    return <Box border={active?'accent':false} radius="md">
-      <List label={title+' no catálogo'}><ListItem key={'filter:'+key}
-        icon={active||key==='working'||key==='favorites'?undefined:icon}
-        current={active} onPress={()=>{
+    return filterPill({id:'filter:'+key,list:title+' no catálogo',label,count,active,tone:tones[key],icon,
+      lead:key==='working'?mark('pulse'):key==='favorites'?mark('star'):undefined,
+      onPress:()=>{
         if(key==='favorites') set(starred,!favorites)
         else set(status,active?'all':key)
         resetView()
-      }}>
-        <Box direction="row" justify="between" gap="xs">
-          <Box direction="row" gap="xs">{active?mark('active'):key==='working'?mark('pulse'):key==='favorites'?mark('star'):null}
-            <Text size="xs" weight={active?'semibold':'medium'} tone={tones[key]}>{label}</Text>
-          </Box>
-          <Box shrink={false}><Text size="xs" weight="semibold" tone={tones[key]}>{count}</Text></Box>
-        </Box>
-      </ListItem></List>
-    </Box>
+      }})
   }
   // Tree owns keyboard navigation, expansion and selection. Its descriptions
   // shrink with the title, so reserve a separate column for the status of each
@@ -307,9 +296,7 @@ export default function Panel() {
       item.description=summary.waiting?summary.waiting+' à espera':summary.count
     }
   }
-  return <Box height="100%" gap="xs">
-    <Input type="search" label="Buscar projetos e conversas" labelHidden placeholder="Buscar projetos e conversas"
-      value={query} onChange={value=>{set(search,value); resetView()}} />
+  const localBody=()=><Box grow minHeight={0} gap="xs">
     <Grid columns={2} gap="xs">
       {filterButton('waiting','Precisa de você',counts.waiting,'bell')}
       {filterButton('working','Trabalhando',counts.working,'activity')}
@@ -386,6 +373,20 @@ export default function Panel() {
           set(prefs,{...pref,categories:overrides,expanded:[...new Set([...pref.expanded,'c:'+cat])]})
         }}/>
     </Box>:null}
+  </Box>
+  const local=sectionOpen('local')
+  const total=snapshot?.projects.length ?? 0
+  const summary=<Box direction="row" wrap gap="xs">
+    {counts.waiting?tag(counts.waiting+' à espera','warning'):null}
+    {tag(counts.working+' trabalhando · '+quantity(total,'projeto','projetos'))}
+  </Box>
+  return <Box height="100%" gap="sm">
+    <Input type="search" label="Buscar projetos e conversas" labelHidden placeholder="Buscar projetos e conversas"
+      value={query} onChange={value=>{set(search,value); resetView(); if(value) showSection('local',true)}} />
+    <Box border radius="lg" padding="xs" gap="xs" grow={local} shrink={local} minHeight={0}>
+      {sectionHeader('local',snapshot?summary:null)}
+      {local?localBody():null}
+    </Box>
     {mesaSection()}
   </Box>
 }

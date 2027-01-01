@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as panel from './panel'
 import * as main from './worker'
-import { isStale, needsMe, parseMesa, type MesaReply } from './mesa'
+import { ageText, clampLines, countTasks, isStale, needsMe, parseMesa, tabTasks, type MesaReply } from './mesa'
 
 const now = new Date().toISOString()
 // Fictional queue data only.
@@ -18,9 +18,11 @@ const raw = {schema_version:'1.0', queue_sha:'a'.repeat(40), generated_at:now, s
   ]},
   {id:'ponte', repo:'demo/ponte', tasks:[]}
 ]}
-const section={label:'Mesa de trabalho'}
+const section={label:'Mesa de Trabalho'}
+const local={label:'Workspaces Locais'}
+const search={label:'Buscar projetos e conversas'}
 const farol={label:'farol'}
-const mine={label:'Precisa de mim'}
+const pill=(key:string)=>({testId:'mesa-filter:'+key})
 
 async function open(reply:() => MesaReply, persisted?:Record<string,unknown>) {
   let calls=0
@@ -53,11 +55,14 @@ test('precisa de mim exige espera, needs_input e pergunta; bloqueio sozinho não
   assert.ok(isStale(now,Date.parse(now)+61*60000))
 })
 
-test('seção começa recolhida e só lê a projeção quando aberta',async()=>{
+test('seção começa minimizada, com o resumo da fila no cabeçalho',async()=>{
   const {view,text,calls}=await open(ok)
-  assert.equal(calls(),0)
-  await view.toggle(section)
   assert.equal(calls(),1)
+  assert.match(text(),/1 precisa de mim/)
+  assert.ok(!text().includes('farol'))
+  await view.toggle(section)
+  assert.equal(calls(),2)
+  assert.ok(!text().includes('"1 precisa de mim"'))
   assert.match(text(),/farol/)
   assert.match(text(),/aaaaaaa/)
   assert.ok(!text().includes('Escolher cor'))
@@ -67,15 +72,16 @@ test('seção começa recolhida e só lê a projeção quando aberta',async()=>{
   assert.deepEqual(view.refusals,[])
 })
 
-test('projeto expandido separa Acompanhamento e Backlog e mostra ausentes como ausentes',async()=>{
+test('projeto expandido separa Acompanhamento e Backlog e omite campos ausentes',async()=>{
   const {view,text}=await open(ok,{mesaOpen:true})
   await view.toggle(farol)
-  for(const part of ['001 · Publicar demonstração','002 · Escolher cor','Aguarda sua resposta','lider-demo','Local · maquina-demo',
-    'Falta a cor','Azul ou verde?','Em espera · pausada','Nuvem','Concluída','Responsável: não informado','Ambiente: não informado',
+  for(const part of ['#001','Publicar demonstração','#002','Escolher cor','Aguarda sua resposta','lider-demo','Local · maquina-demo',
+    'Falta a cor','Azul ou verde?','Em espera · pausada','Nuvem','Concluída','1 bloqueio','1 pergunta para você',
     'https://github.com/demo/farol/pull/7']) assert.ok(text().includes(part),part)
+  assert.ok(!/não informado|Bloqueio:|Pergunta:/.test(text()))
   assert.ok(!text().includes('Ideia futura'))
   await view.select({type:'Tabs'},'backlog')
-  assert.match(text(),/004 · Ideia futura/)
+  assert.match(text(),/Ideia futura/)
   assert.ok(!text().includes('Escolher cor'))
   await view.toggle(farol)
   assert.ok(!text().includes('Ideia futura'))
@@ -83,16 +89,83 @@ test('projeto expandido separa Acompanhamento e Backlog e mostra ausentes como a
   assert.deepEqual(view.warnings,[])
 })
 
-test('filtro Precisa de mim deixa só perguntas abertas',async()=>{
+test('filtros por status contam, escolhem projetos e não mexem na expansão normal',async()=>{
   const {view,text}=await open(ok,{mesaOpen:true})
-  await view.toggle(mine)
+  const mesa=parseMesa(raw)!
+  assert.deepEqual((['all','mine','running','blocked','done','failed'] as const).map(f=>countTasks(mesa,f)),[4,1,0,2,1,0])
+  assert.deepEqual(tabTasks(mesa.projects[0],'follow','blocked').map(t=>t.id),['002','003'])
+  assert.equal(view.find(pill('failed')),null)
+  await view.press(pill('mine'))
   assert.equal(view.find({label:'ponte'}),null)
-  await view.toggle(farol)
   assert.match(text(),/Escolher cor/)
   assert.ok(!text().includes('Publicar demonstração'))
-  assert.ok(!text().includes('003 · Pausada'))
+  assert.ok(!text().includes('Pausada'))
   await view.select({type:'Tabs'},'backlog')
-  assert.match(text(),/Nenhuma tarefa nesta aba/)
+  assert.match(text(),/Nenhuma tarefa nesta aba com este filtro/)
+  await view.press(pill('done'))
+  assert.match(text(),/Publicar demonstração/)
+  assert.ok(!text().includes('Escolher cor'))
+  await view.press(pill('running'))
+  assert.match(text(),/Nenhuma tarefa com este filtro/)
+  await view.press(pill('all'))
+  assert.ok(view.find({label:'ponte'}))
+  assert.ok(!text().includes('Publicar demonstração'))
+  assert.deepEqual(view.errors,[])
+  assert.deepEqual(view.warnings,[])
+})
+
+test('falhas ganham filtro só quando existem',async()=>{
+  const mesa=parseMesa({...raw,projects:[{id:'farol',repo:'demo/farol',tasks:[{id:'1',title:'Quebrou',status:'failed'}]}]})!
+  const {view,text}=await open(()=>({status:'ok',mesa}),{mesaOpen:true})
+  await view.press(pill('failed'))
+  assert.match(text(),/Quebrou/)
+})
+
+test('maximizar uma seção minimiza a outra e restaurar reabre as duas',async()=>{
+  const {view,text}=await open(ok,{mesaOpen:true})
+  const shown=()=>[view.persisted.plugin.localOpen ?? true,view.persisted.plugin.mesaOpen]
+  await view.press({testId:'focus:mesa'})
+  assert.deepEqual(shown(),[false,true])
+  assert.ok(!text().includes('Expandir todos'))
+  assert.match(text(),/0 trabalhando · 0 projetos/)
+  assert.match(text(),/Restaurar as duas seções/)
+  await view.press({testId:'focus:mesa'})
+  assert.deepEqual(shown(),[true,true])
+  await view.press({testId:'focus:local'})
+  assert.deepEqual(shown(),[true,false])
+  assert.match(text(),/1 precisa de mim/)
+  await view.press({testId:'focus:mesa'})
+  assert.deepEqual(shown(),[false,true])
+  await view.type(search,'x')
+  assert.deepEqual(shown(),[true,true])
+  await view.toggle(local)
+  await view.toggle(section)
+  assert.deepEqual(shown(),[false,false])
+  await view.press({testId:'focus:local'})
+  assert.deepEqual(shown(),[true,false])
+  assert.deepEqual(view.errors,[])
+  assert.deepEqual(view.warnings,[])
+})
+
+test('bloqueios viram lista única e texto longo abre e fecha',async()=>{
+  const long='Primeiro motivo '+'muito detalhado '.repeat(15)+'fim'
+  assert.deepEqual(clampLines(['a','b']),{shown:['a','b'],clipped:false})
+  assert.equal(clampLines([long]).clipped,true)
+  assert.ok(clampLines([long]).shown[0].length<=132)
+  assert.equal(clampLines(['a','b','c','d']).shown.length,3)
+  const mesa=parseMesa({...raw,projects:[{id:'farol',repo:'demo/farol',tasks:[
+    {id:'1',title:'Travada',status:'waiting',waitReason:'paused',assignee:'Não informado',executor:'null',blockers:[long,'Segundo motivo']}]}]})!
+  const {view,text}=await open(()=>({status:'ok',mesa}),{mesaOpen:true})
+  await view.toggle(farol)
+  assert.match(text(),/2 bloqueios/)
+  assert.ok(!/Não informado|"null"/.test(text()))
+  assert.ok(!text().includes('Segundo motivo'))
+  await view.press({text:'Ver mais'})
+  assert.ok(text().includes(long) && text().includes('Segundo motivo'))
+  await view.press({text:'Ver menos'})
+  assert.ok(!text().includes('Segundo motivo'))
+  assert.deepEqual(view.errors,[])
+  assert.deepEqual(view.warnings,[])
 })
 
 test('carregando, vazio, ausente, erro e desatualizado',async()=>{
@@ -104,6 +177,8 @@ test('carregando, vazio, ausente, erro e desatualizado',async()=>{
   assert.match(empty.text(),/Nenhum projeto na Mesa/)
   const old=await open(()=>({status:'ok',mesa:{...parseMesa(raw)!,generated_at:'2026-01-01T00:00:00Z'}}),{mesaOpen:true})
   assert.match(old.text(),/Desatualizado/)
+  assert.match(old.text(),/Fila há \d+d/)
+  assert.equal(ageText(now,Date.parse(now)+90*60000),'há 1h')
   let fail=false
   const later=await open(()=>fail?{status:'invalid'}:ok(),{mesaOpen:true})
   fail=true

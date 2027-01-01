@@ -34,13 +34,15 @@ Estas capturas vêm da [demonstração offline](preview/project-explorer.html). 
 
 ## Mesa de trabalho
 
-A seção **Mesa de trabalho**, abaixo da árvore, começa recolhida e é somente leitura. Ela agrupa tarefas por projeto em abas Acompanhamento e Backlog, com filtro para perguntas abertas. O plugin lê um único arquivo local, `~/.orca-project-explorer/mesa.json`. Você o gera fora do Orca, com o seu acesso Git à fila (só `fetch` e `show`):
+O painel tem duas seções, **Workspaces Locais** (a árvore) e **Mesa de Trabalho**. Minimize qualquer uma para ver só o cabeçalho com as contagens, ou aperte ⤢ para dar a ela toda a altura e ⤡ para voltar às duas.
+
+A Mesa começa minimizada e é somente leitura. Ela agrupa tarefas por projeto em abas Acompanhamento e Backlog. Filtre pelo que precisa de você, está em andamento, bloqueado ou concluído; **Bloqueados** inclui também tarefas em espera que não dependem da sua resposta. O plugin lê um único arquivo local, `~/.orca-project-explorer/mesa.json`. Você o gera fora do Orca, com o seu acesso Git à fila (só `fetch` e `show`):
 
 ```powershell
 node scripts/mesa-projection.mjs --remote <queue-repository-url>
 ```
 
-Use `--remote`, `--mirror` e `--out` para mudar a origem ou os caminhos; caminhos dentro de um repositório são recusados. Nada roda por agendamento: rode de novo para uma nova leitura e aperte o botão de reler da seção. Uma leitura com mais de uma hora aparece como desatualizada.
+Use `--remote`, `--mirror` e `--out` para mudar a origem ou os caminhos; caminhos dentro de um repositório são recusados. Nada roda por agendamento: rode de novo para uma nova leitura e aperte o botão de reler da seção. Uma leitura com mais de uma hora mostra um alerta no cabeçalho da seção; passe o mouse para ver o horário e o commit da fila.
 
 ## 🔎 Qual conversa precisa de resposta?
 

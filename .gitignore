@@ -56,5 +56,9 @@ captures/
 !plugin/assets/active-*.png
 !plugin/assets/star-*.png
 !plugin/assets/pulse-*.png
+!plugin/assets/user-*.png
+!plugin/assets/bot-*.png
+!plugin/assets/monitor-*.png
+!plugin/assets/cloud-*.png
 !preview/expandido.png
 !preview/retraido.png
