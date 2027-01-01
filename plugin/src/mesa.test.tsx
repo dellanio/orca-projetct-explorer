@@ -95,8 +95,8 @@ test('projeto expandido separa Acompanhamento e Backlog e omite campos ausentes'
 test('filtros por status contam, escolhem projetos e não mexem na expansão normal',async()=>{
   const {view,text}=await open(ok,{mesaOpen:true})
   const mesa=parseMesa(raw)!
-  assert.deepEqual((['all','mine','running','blocked','done','failed'] as const).map(f=>countTasks(mesa,f)),[4,1,0,2,1,0])
-  assert.deepEqual(tabTasks(mesa.projects[0],'follow','blocked').map(t=>t.id),['002','003'])
+  assert.deepEqual((['mine','running','blocked','done','failed'] as const).map(f=>countTasks(mesa.projects,f)),[1,0,2,1,0])
+  assert.deepEqual(tabTasks(mesa.projects[0],'follow',['blocked']).map(t=>t.id),['002','003'])
   assert.equal(view.find(pill('failed')),null)
   await view.press(pill('mine'))
   assert.equal(view.find({label:'ponte'}),null)
@@ -105,14 +105,48 @@ test('filtros por status contam, escolhem projetos e não mexem na expansão nor
   assert.ok(!text().includes('Pausada'))
   await view.select({type:'Tabs'},'backlog')
   assert.match(text(),/Nenhuma tarefa nesta aba com este filtro/)
+  await view.press(pill('mine'))
   await view.press(pill('done'))
   assert.match(text(),/Publicar demonstração/)
   assert.ok(!text().includes('Escolher cor'))
+  await view.press(pill('done'))
   await view.press(pill('running'))
   assert.match(text(),/Nenhuma tarefa com este filtro/)
   await view.press(pill('all'))
   assert.ok(view.find({label:'ponte'}))
   assert.ok(!text().includes('Publicar demonstração'))
+  assert.deepEqual(view.errors,[])
+  assert.deepEqual(view.warnings,[])
+})
+
+test('filtros somam estados e a combobox limita a Mesa a um projeto',async()=>{
+  const mesa=parseMesa({...raw,projects:[...raw.projects,
+    {id:'cais',repo:'demo/cais',tasks:[{id:'1',title:'Rodando',status:'in-progress'}]}]})!
+  let current=mesa
+  const combo={label:'Projeto da Mesa'}
+  const {view,text}=await open(()=>({status:'ok',mesa:current}),{mesaOpen:true})
+  await view.press(pill('running'))
+  await view.press(pill('done'))
+  assert.match(text(),/Rodando/)
+  assert.match(text(),/Publicar demonstração/)
+  assert.ok(!text().includes('Escolher cor'))
+  await view.select(combo,'farol')
+  assert.equal(view.find({label:'cais'}),null)
+  assert.match(text(),/Publicar demonstração/)
+  await view.press(pill('done'))
+  assert.match(text(),/Nenhuma tarefa deste projeto com este filtro/)
+  await view.press(pill('all'))
+  assert.match(text(),/Escolher cor/)
+  assert.equal(view.find({label:'ponte'}),null)
+  // A picked project that leaves the queue gives the whole board back.
+  current={...mesa,projects:mesa.projects.slice(1)}
+  await view.press(refresh)
+  assert.ok(view.find({label:'ponte'}) && view.find({label:'cais'}))
+  current=mesa
+  await view.press(refresh)
+  await view.select(combo,'*')
+  assert.ok(view.find({label:'ponte'}))
+  assert.ok(!text().includes('Escolher cor'))
   assert.deepEqual(view.errors,[])
   assert.deepEqual(view.warnings,[])
 })

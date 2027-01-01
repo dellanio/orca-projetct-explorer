@@ -63,21 +63,21 @@ export function parseMesa(value: unknown): Mesa | null {
 export const needsMe = (task: MesaTask) =>
   task.status === 'waiting' && task.waitReason === 'needs_input' && task.questions.length > 0
 
-export type MesaFilter = 'all' | 'mine' | 'running' | 'blocked' | 'done' | 'failed'
+export type MesaFilter = 'mine' | 'running' | 'blocked' | 'done' | 'failed'
 // A wait that does not depend on the person is stalled work, so it counts as blocked.
 const filters: Record<MesaFilter, (task: MesaTask) => boolean> = {
-  all: () => true,
   mine: needsMe,
   running: t => t.status === 'in-progress',
   blocked: t => t.status !== 'done' && (t.blockers.length > 0 || t.status === 'waiting' && !needsMe(t)),
   done: t => t.status === 'done',
   failed: t => t.status === 'failed'
 }
-export const matches = (task: MesaTask, filter: MesaFilter) => filters[filter](task)
-export const countTasks = (mesa: Mesa, filter: MesaFilter) =>
-  mesa.projects.reduce((sum, p) => sum + p.tasks.filter(filters[filter]).length, 0)
-export const tabTasks = (project: MesaProject, tab: MesaTab, filter: MesaFilter) =>
-  project.tasks.filter(t => (t.status === 'pending') === (tab === 'backlog') && matches(t, filter))
+/** A task passes when it is in any of the chosen states; choosing none shows everything. */
+export const matches = (task: MesaTask, chosen: MesaFilter[]) => !chosen.length || chosen.some(f => filters[f](task))
+export const countTasks = (projects: MesaProject[], filter: MesaFilter) =>
+  projects.reduce((sum, p) => sum + p.tasks.filter(filters[filter]).length, 0)
+export const tabTasks = (project: MesaProject, tab: MesaTab, chosen: MesaFilter[]) =>
+  project.tasks.filter(t => (t.status === 'pending') === (tab === 'backlog') && matches(t, chosen))
 
 // Orca has no multi-line clamp, so lines are estimated from the width of a narrow sidebar.
 export function clampLines(texts: string[], lines = 3, width = 36) {

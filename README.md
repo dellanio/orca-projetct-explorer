@@ -36,7 +36,7 @@ These screenshots come from the [offline demo](preview/project-explorer.html). A
 
 The panel has two sections, **Workspaces Locais** (the tree) and **Mesa de Trabalho** (the work board). Minimize either one to a header with its counts, or press ⤢ to give it the full height and ⤡ to bring both back.
 
-The work board starts minimized and is read-only. It groups tasks by project into follow-up and backlog tabs. Filter them by what needs you, in progress, blocked or done; **Bloqueados** also includes paused tasks that do not depend on your answer. Connect it once from a terminal, with your own Git access to the queue:
+The work board starts minimized and is read-only. It groups tasks by project into follow-up and backlog tabs. Pick a single project in the combobox, and combine filters to see what needs you, is in progress, blocked or done; the filter counts follow the chosen project. **Bloqueados** also includes paused tasks that do not depend on your answer. Connect it once from a terminal, with your own Git access to the queue:
 
 ```powershell
 node scripts/mesa-projection.mjs --remote <queue-repository-url>
