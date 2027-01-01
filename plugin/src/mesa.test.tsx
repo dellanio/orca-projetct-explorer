@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import * as panel from './panel'
 import * as main from './worker'
-import { isStale, needsMe, parseMesa, type MesaReply } from './mesa'
+import { ageText, clampLines, countTasks, isStale, needsMe, needsFetch, parseMesa, tabTasks, type MesaReply, type MesaSync } from './mesa'
 
 const now = new Date().toISOString()
 // Fictional queue data only.
@@ -18,18 +18,23 @@ const raw = {schema_version:'1.0', queue_sha:'a'.repeat(40), generated_at:now, s
   ]},
   {id:'ponte', repo:'demo/ponte', tasks:[]}
 ]}
-const section={label:'Mesa de trabalho'}
+const section={label:'Mesa de Trabalho'}
+const local={label:'Workspaces Locais'}
+const search={label:'Buscar projetos e conversas'}
 const farol={label:'farol'}
-const mine={label:'Precisa de mim'}
+const refresh={label:'Buscar a fila agora'}
+const pill=(key:string)=>({testId:'mesa-filter:'+key})
 
-async function open(reply:() => MesaReply, persisted?:Record<string,unknown>) {
-  let calls=0
+async function open(reply:() => MesaReply, persisted?:Record<string,unknown>,
+  sync:() => MesaSync | Promise<MesaSync>=() => ({sync:'ok',reply:reply()})) {
+  let calls=0, syncs=0
   const host=mockHost({capabilities:['workspace:read','agent:read'],requests:{
     catalog:()=>({projects:[],warnings:[]}),
-    mesa:()=>{calls++; return reply()}
+    mesa:()=>{calls++; return reply()},
+    mesaSync:()=>{syncs++; return sync()}
   }})
   const view=await mount(panel,{host, ...(persisted?{persisted:{plugin:persisted}}:{})})
-  return {view, text:()=>JSON.stringify(view.tree()), calls:()=>calls}
+  return {view, text:()=>JSON.stringify(view.tree()), calls:()=>calls, syncs:()=>syncs}
 }
 const ok=():MesaReply=>({status:'ok', mesa:parseMesa(raw)!})
 
@@ -53,11 +58,14 @@ test('precisa de mim exige espera, needs_input e pergunta; bloqueio sozinho não
   assert.ok(isStale(now,Date.parse(now)+61*60000))
 })
 
-test('seção começa recolhida e só lê a projeção quando aberta',async()=>{
+test('seção começa minimizada, com o resumo da fila no cabeçalho',async()=>{
   const {view,text,calls}=await open(ok)
-  assert.equal(calls(),0)
-  await view.toggle(section)
   assert.equal(calls(),1)
+  assert.match(text(),/1 precisa de mim/)
+  assert.ok(!text().includes('farol'))
+  await view.toggle(section)
+  assert.equal(calls(),2)
+  assert.ok(!text().includes('"1 precisa de mim"'))
   assert.match(text(),/farol/)
   assert.match(text(),/aaaaaaa/)
   assert.ok(!text().includes('Escolher cor'))
@@ -67,15 +75,16 @@ test('seção começa recolhida e só lê a projeção quando aberta',async()=>{
   assert.deepEqual(view.refusals,[])
 })
 
-test('projeto expandido separa Acompanhamento e Backlog e mostra ausentes como ausentes',async()=>{
+test('projeto expandido separa Acompanhamento e Backlog e omite campos ausentes',async()=>{
   const {view,text}=await open(ok,{mesaOpen:true})
   await view.toggle(farol)
-  for(const part of ['001 · Publicar demonstração','002 · Escolher cor','Aguarda sua resposta','lider-demo','Local · maquina-demo',
-    'Falta a cor','Azul ou verde?','Em espera · pausada','Nuvem','Concluída','Responsável: não informado','Ambiente: não informado',
+  for(const part of ['#001','Publicar demonstração','#002','Escolher cor','Aguarda sua resposta','lider-demo','Local · maquina-demo',
+    'Falta a cor','Azul ou verde?','Em espera · pausada','Nuvem','Concluída','1 bloqueio','1 pergunta para você',
     'https://github.com/demo/farol/pull/7']) assert.ok(text().includes(part),part)
+  assert.ok(!/não informado|Bloqueio:|Pergunta:/.test(text()))
   assert.ok(!text().includes('Ideia futura'))
   await view.select({type:'Tabs'},'backlog')
-  assert.match(text(),/004 · Ideia futura/)
+  assert.match(text(),/Ideia futura/)
   assert.ok(!text().includes('Escolher cor'))
   await view.toggle(farol)
   assert.ok(!text().includes('Ideia futura'))
@@ -83,16 +92,83 @@ test('projeto expandido separa Acompanhamento e Backlog e mostra ausentes como a
   assert.deepEqual(view.warnings,[])
 })
 
-test('filtro Precisa de mim deixa só perguntas abertas',async()=>{
+test('filtros por status contam, escolhem projetos e não mexem na expansão normal',async()=>{
   const {view,text}=await open(ok,{mesaOpen:true})
-  await view.toggle(mine)
+  const mesa=parseMesa(raw)!
+  assert.deepEqual((['all','mine','running','blocked','done','failed'] as const).map(f=>countTasks(mesa,f)),[4,1,0,2,1,0])
+  assert.deepEqual(tabTasks(mesa.projects[0],'follow','blocked').map(t=>t.id),['002','003'])
+  assert.equal(view.find(pill('failed')),null)
+  await view.press(pill('mine'))
   assert.equal(view.find({label:'ponte'}),null)
-  await view.toggle(farol)
   assert.match(text(),/Escolher cor/)
   assert.ok(!text().includes('Publicar demonstração'))
-  assert.ok(!text().includes('003 · Pausada'))
+  assert.ok(!text().includes('Pausada'))
   await view.select({type:'Tabs'},'backlog')
-  assert.match(text(),/Nenhuma tarefa nesta aba/)
+  assert.match(text(),/Nenhuma tarefa nesta aba com este filtro/)
+  await view.press(pill('done'))
+  assert.match(text(),/Publicar demonstração/)
+  assert.ok(!text().includes('Escolher cor'))
+  await view.press(pill('running'))
+  assert.match(text(),/Nenhuma tarefa com este filtro/)
+  await view.press(pill('all'))
+  assert.ok(view.find({label:'ponte'}))
+  assert.ok(!text().includes('Publicar demonstração'))
+  assert.deepEqual(view.errors,[])
+  assert.deepEqual(view.warnings,[])
+})
+
+test('falhas ganham filtro só quando existem',async()=>{
+  const mesa=parseMesa({...raw,projects:[{id:'farol',repo:'demo/farol',tasks:[{id:'1',title:'Quebrou',status:'failed'}]}]})!
+  const {view,text}=await open(()=>({status:'ok',mesa}),{mesaOpen:true})
+  await view.press(pill('failed'))
+  assert.match(text(),/Quebrou/)
+})
+
+test('maximizar uma seção minimiza a outra e restaurar reabre as duas',async()=>{
+  const {view,text}=await open(ok,{mesaOpen:true})
+  const shown=()=>[view.persisted.plugin.localOpen ?? true,view.persisted.plugin.mesaOpen]
+  await view.press({testId:'focus:mesa'})
+  assert.deepEqual(shown(),[false,true])
+  assert.ok(!text().includes('Expandir todos'))
+  assert.match(text(),/0 trabalhando · 0 projetos/)
+  assert.match(text(),/Restaurar as duas seções/)
+  await view.press({testId:'focus:mesa'})
+  assert.deepEqual(shown(),[true,true])
+  await view.press({testId:'focus:local'})
+  assert.deepEqual(shown(),[true,false])
+  assert.match(text(),/1 precisa de mim/)
+  await view.press({testId:'focus:mesa'})
+  assert.deepEqual(shown(),[false,true])
+  await view.type(search,'x')
+  assert.deepEqual(shown(),[true,true])
+  await view.toggle(local)
+  await view.toggle(section)
+  assert.deepEqual(shown(),[false,false])
+  await view.press({testId:'focus:local'})
+  assert.deepEqual(shown(),[true,false])
+  assert.deepEqual(view.errors,[])
+  assert.deepEqual(view.warnings,[])
+})
+
+test('bloqueios viram lista única e texto longo abre e fecha',async()=>{
+  const long='Primeiro motivo '+'muito detalhado '.repeat(15)+'fim'
+  assert.deepEqual(clampLines(['a','b']),{shown:['a','b'],clipped:false})
+  assert.equal(clampLines([long]).clipped,true)
+  assert.ok(clampLines([long]).shown[0].length<=132)
+  assert.equal(clampLines(['a','b','c','d']).shown.length,3)
+  const mesa=parseMesa({...raw,projects:[{id:'farol',repo:'demo/farol',tasks:[
+    {id:'1',title:'Travada',status:'waiting',waitReason:'paused',assignee:'Não informado',executor:'null',blockers:[long,'Segundo motivo']}]}]})!
+  const {view,text}=await open(()=>({status:'ok',mesa}),{mesaOpen:true})
+  await view.toggle(farol)
+  assert.match(text(),/2 bloqueios/)
+  assert.ok(!/Não informado|"null"/.test(text()))
+  assert.ok(!text().includes('Segundo motivo'))
+  await view.press({text:'Ver mais'})
+  assert.ok(text().includes(long) && text().includes('Segundo motivo'))
+  await view.press({text:'Ver menos'})
+  assert.ok(!text().includes('Segundo motivo'))
+  assert.deepEqual(view.errors,[])
+  assert.deepEqual(view.warnings,[])
 })
 
 test('carregando, vazio, ausente, erro e desatualizado',async()=>{
@@ -104,13 +180,36 @@ test('carregando, vazio, ausente, erro e desatualizado',async()=>{
   assert.match(empty.text(),/Nenhum projeto na Mesa/)
   const old=await open(()=>({status:'ok',mesa:{...parseMesa(raw)!,generated_at:'2026-01-01T00:00:00Z'}}),{mesaOpen:true})
   assert.match(old.text(),/Desatualizado/)
-  let fail=false
-  const later=await open(()=>fail?{status:'invalid'}:ok(),{mesaOpen:true})
-  fail=true
-  await later.view.press({label:'Reler a Mesa'})
-  assert.match(later.text(),/Desatualizado/)
+  assert.match(old.text(),/Fila há \d+d/)
+  assert.equal(ageText(now,Date.parse(now)+90*60000),'há 1h')
+  const later=await open(ok,{mesaOpen:true},()=>({sync:'failed',reply:ok()}))
+  await later.view.press(refresh)
+  assert.match(later.text(),/Busca falhou/)
   assert.match(later.text(),/farol/)
   assert.deepEqual(later.view.errors,[])
+})
+
+test('o botão busca a fila e a abertura só busca quando a leitura envelheceu',async()=>{
+  const fresh=parseMesa({...raw,queue_sha:'b'.repeat(40),projects:[{id:'novo',repo:'demo/novo',tasks:[]}]})!
+  const synced=():MesaSync=>({sync:'ok',reply:{status:'ok',mesa:fresh}})
+  const recent=await open(ok,{mesaOpen:true},synced)
+  assert.equal(recent.syncs(),0)
+  await recent.view.press(refresh)
+  assert.equal(recent.syncs(),1)
+  assert.equal(recent.calls(),1)
+  assert.ok(recent.view.find({label:'novo'}))
+  assert.equal(recent.view.find(farol),null)
+  const old=await open(()=>({status:'ok',mesa:{...parseMesa(raw)!,generated_at:'2026-01-01T00:00:00Z'}}),{mesaOpen:true},synced)
+  assert.equal(old.syncs(),1)
+  assert.ok(old.view.find({label:'novo'}))
+  assert.ok(!old.text().includes('Buscando'))
+  assert.ok(!needsFetch(now,Date.parse(now)+4*60000))
+  assert.ok(needsFetch(now,Date.parse(now)+6*60000))
+  const unset=await open(ok,{mesaOpen:true},()=>({sync:'unset',reply:ok()}))
+  await unset.view.press(refresh)
+  assert.match(unset.text(),/Sem origem/)
+  assert.ok(unset.view.find(farol))
+  for(const {view} of [recent,old,unset]) { assert.deepEqual(view.errors,[]); assert.deepEqual(view.warnings,[]) }
 })
 
 test('worker lê só o arquivo local e distingue ausente de inválido',async()=>{
@@ -125,6 +224,9 @@ test('worker lê só o arquivo local e distingue ausente de inválido',async()=>
     writeFileSync(file,JSON.stringify(raw))
     const reply=await worker.request('mesa') as MesaReply
     assert.ok(reply.status==='ok' && reply.mesa.projects.length===2)
+    const saved=await worker.request('mesaSync') as MesaSync
+    assert.equal(saved.sync,'unset')
+    assert.ok(saved.reply.status==='ok' && saved.reply.mesa.projects.length===2)
     assert.deepEqual(worker.host.calls,[])
   } finally {
     delete process.env.PROJECT_EXPLORER_MESA_FILE

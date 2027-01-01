@@ -2,9 +2,8 @@ import type { OrcaWorkerApi } from 'orca/worker'
 import { category, type Front, type Project, type State } from './model'
 import type { Focus, Snapshot } from './protocol'
 import { readFile, stat } from 'node:fs/promises'
-import { homedir } from 'node:os'
-import { join } from 'node:path'
-import { parseMesa, type MesaReply } from './mesa'
+import { parseMesa, type MesaReply, type MesaSync } from './mesa'
+import { paths, project, savedRemote } from './projection'
 
 const agentState: Record<string, State> = { waiting:'waiting', blocked:'waiting', working:'working', done:'done' }
 const frontState: Record<string, State> = { permission:'waiting', working:'working', done:'done' }
@@ -77,9 +76,9 @@ async function catalog(orca: OrcaWorkerApi, signal: AbortSignal): Promise<Snapsh
   return {projects:Array.from(projects.values()), warnings:[...warnings]}
 }
 
-// The only file this plugin reads: a local projection built outside Orca. Nothing is written.
+// The last local reading of the queue. Only `syncMesa` renews it.
 async function mesa(): Promise<MesaReply> {
-  const file = process.env.PROJECT_EXPLORER_MESA_FILE || join(homedir(), '.orca-project-explorer', 'mesa.json')
+  const file = paths().out
   try {
     if ((await stat(file)).size > 2 * 1024 * 1024) return {status:'invalid'}
     const parsed = parseMesa(JSON.parse(await readFile(file, 'utf8')))
@@ -89,8 +88,20 @@ async function mesa(): Promise<MesaReply> {
   }
 }
 
+let syncing: Promise<MesaSync> | undefined
+// One fetch at a time, shared by every open panel. A failure keeps the last good file.
+function syncMesa(): Promise<MesaSync> {
+  const run = async (): Promise<MesaSync> => {
+    let sync: MesaSync['sync'] = 'unset'
+    if (await savedRemote()) try { await project({}); sync = 'ok' } catch { sync = 'failed' }
+    return {sync, reply:await mesa()}
+  }
+  return syncing ??= run().finally(() => { syncing = undefined })
+}
+
 export default function activate(orca: OrcaWorkerApi) {
   orca.panels.handle('mesa', mesa)
+  orca.panels.handle('mesaSync', syncMesa)
   orca.panels.handle('catalog', (_, {signal}) => catalog(orca,signal))
   orca.panels.handle('focus', async ({workspace,terminal}, {signal}): Promise<Focus> => {
     if (terminal) {

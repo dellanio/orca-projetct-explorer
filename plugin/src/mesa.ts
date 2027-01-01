@@ -17,6 +17,8 @@ export type MesaTask = {
 export type MesaProject = { id: string; repo: string; omitted: number; tasks: MesaTask[] }
 export type Mesa = { queue_sha: string; generated_at: string; skipped: number; projects: MesaProject[] }
 export type MesaReply = { status: 'ok'; mesa: Mesa } | { status: 'missing' } | { status: 'invalid' }
+/** `unset`: no queue address was ever saved, so there is nowhere to fetch from. */
+export type MesaSync = { sync: 'ok' | 'unset' | 'failed'; reply: MesaReply }
 export type MesaTab = 'follow' | 'backlog'
 
 const statuses: MesaStatus[] = ['pending', 'in-progress', 'waiting', 'done', 'failed']
@@ -61,10 +63,43 @@ export function parseMesa(value: unknown): Mesa | null {
 export const needsMe = (task: MesaTask) =>
   task.status === 'waiting' && task.waitReason === 'needs_input' && task.questions.length > 0
 
-export const tabTasks = (project: MesaProject, tab: MesaTab, onlyMine: boolean) =>
-  project.tasks.filter(t => (t.status === 'pending') === (tab === 'backlog') && (!onlyMine || needsMe(t)))
+export type MesaFilter = 'all' | 'mine' | 'running' | 'blocked' | 'done' | 'failed'
+// A wait that does not depend on the person is stalled work, so it counts as blocked.
+const filters: Record<MesaFilter, (task: MesaTask) => boolean> = {
+  all: () => true,
+  mine: needsMe,
+  running: t => t.status === 'in-progress',
+  blocked: t => t.status !== 'done' && (t.blockers.length > 0 || t.status === 'waiting' && !needsMe(t)),
+  done: t => t.status === 'done',
+  failed: t => t.status === 'failed'
+}
+export const matches = (task: MesaTask, filter: MesaFilter) => filters[filter](task)
+export const countTasks = (mesa: Mesa, filter: MesaFilter) =>
+  mesa.projects.reduce((sum, p) => sum + p.tasks.filter(filters[filter]).length, 0)
+export const tabTasks = (project: MesaProject, tab: MesaTab, filter: MesaFilter) =>
+  project.tasks.filter(t => (t.status === 'pending') === (tab === 'backlog') && matches(t, filter))
 
-// Nothing refreshes the file on a schedule, so age is the only sign it fell behind.
+// Orca has no multi-line clamp, so lines are estimated from the width of a narrow sidebar.
+export function clampLines(texts: string[], lines = 3, width = 36) {
+  const shown: string[] = []
+  let left = lines
+  for (const text of texts) {
+    if (left <= 0) return { shown, clipped: true }
+    if (Math.ceil(text.length / width) > left)
+      return { shown: [...shown, text.slice(0, left * width - 1).trimEnd() + '…'], clipped: true }
+    shown.push(text)
+    left -= Math.ceil(text.length / width)
+  }
+  return { shown, clipped: false }
+}
+
+export function ageText(generatedAt: string, now: number) {
+  const hours = Math.max(0, Math.floor((now - Date.parse(generatedAt)) / 3600000))
+  return 'há ' + (hours < 24 ? hours + 'h' : Math.floor(hours / 24) + 'd')
+}
+// Nothing runs on a schedule: opening the board fetches past the first limit, and the
+// warning appears past the second, when fetching was not possible.
+export const needsFetch = (generatedAt: string, now: number) => now - Date.parse(generatedAt) > 5 * 60000
 export const isStale = (generatedAt: string, now: number) => now - Date.parse(generatedAt) > 60 * 60000
 
 const waitLabels: Record<string, string> = {
